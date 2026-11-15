@@ -1,4 +1,4 @@
-package com.example.myapplication.processor
+﻿package com.example.myapplication.processor
 
 import android.util.Log
 import com.example.myapplication.model.DetectedObject
@@ -8,6 +8,7 @@ import com.example.myapplication.model.RoadState
 import com.example.myapplication.model.VisionAnalysisResult
 import com.example.myapplication.sensor.SensorReading
 import com.example.myapplication.sensor.SensorRepository
+import com.example.myapplication.sensor.SensorHardwareStatus
 
 class PathSafetyAnalyzer(
     private val sensorRepository: SensorRepository? = null
@@ -43,25 +44,33 @@ class PathSafetyAnalyzer(
 
         val rawSafety = computeRawSafety(localRoadResult, geminiResult, isAiResultFresh)
 
-        // Sensor Fusion Enforcement (CLASS B)
-        val sensorReading = sensorRepository?.sensorState?.value
-        val isExpected = sensorRepository?.isSensorExpected() == true
-
-        if (isExpected) {
-            if (sensorReading == null || !sensorReading.isValid || sensorReading.isStale || sensorReading.connectionState != SensorReading.ConnectionState.CONNECTED) {
-                Log.w(TAG, "SENSOR_STALE_OR_DISCONNECTED: Forcing UNKNOWN (SAFE impossible without valid sensor)")
+        // Sensor Fusion Enforcement with Explicit Hardware Status Distinction
+        val sensorStatus = sensorRepository?.getHardwareStatus() ?: SensorHardwareStatus.SENSOR_NOT_CONFIGURED
+        when (sensorStatus) {
+            SensorHardwareStatus.SENSOR_NOT_CONFIGURED -> {
+                // If no sensor hardware is expected, do not wait indefinitely; continue with validated vision
+                Log.d(TAG, "SENSOR_NOT_CONFIGURED: Relying on validated vision perception")
+            }
+            SensorHardwareStatus.SENSOR_UNAVAILABLE,
+            SensorHardwareStatus.PERCEPTION_FAILURE,
+            SensorHardwareStatus.UNKNOWN -> {
+                // If sensor is expected but unavailable/disconnected: preserve uncertainty, do NOT treat as SAFE
+                Log.w(TAG, "SENSOR_UNAVAILABLE or UNCERTAIN: Forcing UNKNOWN state")
                 consecutiveSafeCount = 0
                 return PathSafety.UNKNOWN
             }
-
-            if (sensorReading.distanceCm in 0f..100f) {
-                Log.w(TAG, "SENSOR_NEAR_OBSTACLE distance=${sensorReading.distanceCm}cm: Escalating to UNSAFE")
+            SensorHardwareStatus.HAZARD_DETECTED -> {
+                Log.w(TAG, "SENSOR_HAZARD_DETECTED: Escalating to UNSAFE")
                 consecutiveSafeCount = 0
                 return PathSafety.UNSAFE
-            } else if (sensorReading.distanceCm in 100f..200f && rawSafety == PathSafety.SAFE) {
-                Log.w(TAG, "SENSOR_MEDIUM_OBSTACLE distance=${sensorReading.distanceCm}cm: Escalating to CAUTION")
-                consecutiveSafeCount = 0
-                return PathSafety.CAUTION
+            }
+            SensorHardwareStatus.SENSOR_CONNECTED -> {
+                val sensorReading = sensorRepository?.sensorState?.value
+                if (sensorReading != null && sensorReading.distanceCm in 100f..200f && rawSafety == PathSafety.SAFE) {
+                    Log.w(TAG, "SENSOR_MEDIUM_OBSTACLE distance=${sensorReading.distanceCm}cm: Escalating to CAUTION")
+                    consecutiveSafeCount = 0
+                    return PathSafety.CAUTION
+                }
             }
         }
 

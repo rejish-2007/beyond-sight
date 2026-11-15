@@ -1,4 +1,4 @@
-package com.example.myapplication.vision
+﻿package com.example.myapplication.vision
 
 import android.util.Log
 import com.example.myapplication.model.DetectedObject
@@ -26,6 +26,10 @@ class ObjectTracker(
 
     companion object {
         private const val TAG = "ObjectTracker"
+        private val GENERIC_TAXONOMY = setOf(
+            "object", "home good", "home item", "fashion good", "fashion item",
+            "food", "plant", "place", "unknown", "item"
+        )
     }
 
     @Synchronized
@@ -64,8 +68,16 @@ class ObjectTracker(
                 val trackedLabel = tracked.detectedObject.displayLabel.trim().lowercase()
 
                 var score = 0.0f
+                val isTrackedGeneric = GENERIC_TAXONOMY.contains(trackedLabel)
+                val isIncomingGeneric = GENERIC_TAXONOMY.contains(label)
                 if (label == trackedLabel || label.contains(trackedLabel) || trackedLabel.contains(label)) {
                     score += 0.6f
+                } else if (isTrackedGeneric && !isIncomingGeneric) {
+                    // Gemini enriching generic ML Kit detection: class compatibility bonus
+                    score += 0.35f
+                } else if (!isTrackedGeneric && isIncomingGeneric) {
+                    // Local ML Kit detection matching existing enriched track: class compatibility bonus
+                    score += 0.35f
                 }
 
                 if (incoming.position.equals(tracked.detectedObject.position, ignoreCase = true)) {
@@ -86,15 +98,16 @@ class ObjectTracker(
                 bestMatch.lastSeenTimestamp = now
                 bestMatch.totalHits++
 
-                // CRITICAL LABEL PRESERVATION: Keep rich semantic label from Gemini if incoming local ML Kit is generic "object"
+                // CRITICAL LABEL PRESERVATION: Keep rich semantic label from Gemini if incoming local ML Kit is generic
                 val existingLabel = bestMatch.detectedObject.displayLabel
                 val incomingLabel = incoming.displayLabel
-                val finalLabel = if (incomingLabel.equals("object", ignoreCase = true) && !existingLabel.equals("object", ignoreCase = true)) {
-                    existingLabel
-                } else if (incomingLabel.isNotBlank() && !incomingLabel.equals("object", ignoreCase = true)) {
-                    incomingLabel
-                } else {
-                    existingLabel
+                val isExistingGeneric = GENERIC_TAXONOMY.contains(existingLabel.lowercase().trim())
+                val isIncomingGenericNow = GENERIC_TAXONOMY.contains(incomingLabel.lowercase().trim())
+                val finalLabel = when {
+                    isIncomingGenericNow && !isExistingGeneric -> existingLabel
+                    !isIncomingGenericNow && isExistingGeneric -> incomingLabel
+                    !isIncomingGenericNow -> incomingLabel
+                    else -> existingLabel
                 }
 
                 val finalSource = when {

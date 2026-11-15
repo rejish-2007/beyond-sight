@@ -1,8 +1,17 @@
-package com.example.myapplication.sensor
+﻿package com.example.myapplication.sensor
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+enum class SensorHardwareStatus {
+    SENSOR_NOT_CONFIGURED,
+    SENSOR_UNAVAILABLE,
+    SENSOR_CONNECTED,
+    HAZARD_DETECTED,
+    UNKNOWN,
+    PERCEPTION_FAILURE
+}
 
 data class SensorReading(
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
@@ -32,6 +41,21 @@ class SensorRepository {
     }
 
     fun isSensorExpected(): Boolean = isSensorExpected
+
+    fun getHardwareStatus(): SensorHardwareStatus {
+        if (!isSensorExpected) return SensorHardwareStatus.SENSOR_NOT_CONFIGURED
+        val reading = _sensorState.value
+        return when {
+            reading.connectionState == SensorReading.ConnectionState.CONNECTED && !reading.isStale && reading.isValid -> {
+                if (reading.distanceCm in 0f..100f) SensorHardwareStatus.HAZARD_DETECTED
+                else SensorHardwareStatus.SENSOR_CONNECTED
+            }
+            reading.connectionState == SensorReading.ConnectionState.DISCONNECTED || reading.connectionState == SensorReading.ConnectionState.ERROR || reading.isStale -> {
+                SensorHardwareStatus.SENSOR_UNAVAILABLE
+            }
+            else -> SensorHardwareStatus.UNKNOWN
+        }
+    }
 
     @Synchronized
     fun updateReading(distanceCm: Float, connectionState: SensorReading.ConnectionState = SensorReading.ConnectionState.CONNECTED) {
