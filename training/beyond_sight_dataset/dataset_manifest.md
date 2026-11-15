@@ -14,9 +14,10 @@ This manifest documents all dataset sources, licenses, splitting rules, and proc
 | **Name** | Microsoft COCO (Common Objects in Context) 2017 |
 | **Version** | 2017 Release |
 | **Source URL** | https://cocodataset.org/#download |
-| **License** | Creative Commons Attribution 4.0 International (CC BY 4.0) |
+| **Annotations License** | Creative Commons Attribution 4.0 International (CC BY 4.0) |
+| **Image Copyright & Provenance** | The underlying images were sourced from Flickr by the COCO Consortium. The COCO Consortium does not own the copyright of the original photographs. Use of the images must comply with the Flickr Terms of Use and the individual licenses specified by their respective Flickr creators (which permitted Creative Commons distribution at time of curation). |
 | **Attribution Required** | YES — Lin et al., "Microsoft COCO: Common Objects in Context", ECCV 2014 |
-| **Commercial Use** | Permitted with attribution |
+| **Commercial Use** | Permitted with attribution for annotations; image usage subject to underlying Flickr CC licenses |
 | **Canonical Classes (7)** | `person`, `chair`, `table` (COCO dining table), `bottle`, `backpack`, `car`, `bicycle` |
 | **Training Split** | Exclusively drawn from COCO `train2017` subset (~2,000 images) via direct URL streaming (`http://images.cocodataset.org/train2017/<filename>`) |
 | **Validation Split** | Exclusively drawn from COCO `val2017` (~400 images) |
