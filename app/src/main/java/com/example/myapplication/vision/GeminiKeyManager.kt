@@ -1,4 +1,4 @@
-package com.example.myapplication.vision
+﻿package com.example.myapplication.vision
 
 import android.util.Log
 import com.google.ai.client.generativeai.GenerativeModel
@@ -10,9 +10,9 @@ class GeminiKeyManager(private val keys: List<String>) {
     companion object {
         private const val TAG = "GeminiKeyManager"
         val CANDIDATE_MODELS = listOf(
-            "gemini-3.5-flash",
             "gemini-3.5-flash-lite",
             "gemini-3.6-flash",
+            "gemini-3.5-flash",
             "gemini-3.8-flash"
         )
 
