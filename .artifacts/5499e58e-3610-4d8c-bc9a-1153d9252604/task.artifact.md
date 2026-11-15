@@ -1,0 +1,6 @@
+- [x] Create `CameraSource` enum
+- [x] Update `FrameProcessor` to support `ImageProxy` (CameraX)
+- [x] Implement `CameraSystemManager` for automatic switching
+- [x] Integrate `CameraSystemManager` into `MainViewModel`
+- [x] Update `MainActivity` UI for multi-camera support
+- [x] Verify build and run tests

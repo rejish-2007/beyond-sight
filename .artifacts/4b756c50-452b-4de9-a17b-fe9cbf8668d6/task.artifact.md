@@ -1,0 +1,5 @@
+- `[x]` Update Gemini model identifier to `gemini-2.5-flash-lite` in GeminiKeyManager
+- `[x]` Implement authoritative session controller (180s active / 50s paused using elapsedRealtime) in MainViewModel
+- `[/]` Integrate session gating with frame observation and request processing
+- `[x]` Add required logging (`AI_GEMINI`, `AI_TIMING`, `AI_REQUEST`)
+- `[ ]` Verify build compilation

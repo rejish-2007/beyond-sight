@@ -1,0 +1,7 @@
+person
+chair
+table
+bottle
+backpack
+car
+bicycle

@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">BEYOND SIGHT</string>
+
+    <!-- Road Intelligence States -->
+    <string name="road_straight">सीधी सड़क</string>
+    <string name="road_curve_left">बायां मोड़</string>
+    <string name="road_curve_right">दायां मोड़</string>
+    <string name="road_unknown">अज्ञात सड़क स्थिति</string>
+
+    <string name="intersection_none">कोई चौराहा नहीं</string>
+    <string name="intersection_general">चौराहा</string>
+    <string name="intersection_t_junction">टी-जंक्शन</string>
+    <string name="intersection_u_turn">यू-टर्न</string>
+
+    <string name="safety_safe">सुरक्षित पथ</string>
+    <string name="safety_caution">सावधानी बरतें</string>
+    <string name="safety_unsafe">असुरक्षित पथ</string>
+
+    <!-- Hazard Alerts -->
+    <string name="hazard_alert">खतरा पाया गया</string>
+    <string name="hazard_collision">टक्कर की चेतावनी</string>
+    <string name="hazard_object">आगे वस्तु है</string>
+    <string name="hazard_pedestrian">आगे पैदल यात्री है</string>
+</resources>

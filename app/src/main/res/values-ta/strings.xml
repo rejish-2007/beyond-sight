@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">BEYOND SIGHT</string>
+
+    <!-- Road Intelligence States -->
+    <string name="road_straight">நேரான சாலை</string>
+    <string name="road_curve_left">இடதுபுற வளைவு</string>
+    <string name="road_curve_right">வலதுபுற வளைவு</string>
+    <string name="road_unknown">அறியப்படாத சாலை நிலை</string>
+
+    <string name="intersection_none">சந்திப்பு இல்லை</string>
+    <string name="intersection_general">சந்திப்பு</string>
+    <string name="intersection_t_junction">டி-சந்திப்பு</string>
+    <string name="intersection_u_turn">யு-டர்ன்</string>
+
+    <string name="safety_safe">பாதுகாப்பான பாதை</string>
+    <string name="safety_caution">எச்சரிக்கை தேவை</string>
+    <string name="safety_unsafe">பாதுகாப்பற்ற பாதை</string>
+
+    <!-- Hazard Alerts -->
+    <string name="hazard_alert">ஆபத்து கண்டறியப்பட்டது</string>
+    <string name="hazard_collision">மோதல் எச்சரிக்கை</string>
+    <string name="hazard_object">முன்னால் பொருள் உள்ளது</string>
+    <string name="hazard_pedestrian">முன்னால் பாதசாரி உள்ளார்</string>
+</resources>

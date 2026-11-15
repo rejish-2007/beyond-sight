@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">BEYOND SIGHT</string>
+
+    <!-- Road Intelligence States -->
+    <string name="road_straight">నేరుగా ఉన్న రహదారి</string>
+    <string name="road_curve_left">ఎడమ మలుపు</string>
+    <string name="road_curve_right">కుడి మలుపు</string>
+    <string name="road_unknown">తెలియని రహదారి స్థితి</string>
+
+    <string name="intersection_none">కూడలి లేదు</string>
+    <string name="intersection_general">కూడలి</string>
+    <string name="intersection_t_junction">టీ-జంక్షన్</string>
+    <string name="intersection_u_turn">యూ-టర్న్</string>
+
+    <string name="safety_safe">సురక్షితమైన మార్గం</string>
+    <string name="safety_caution">జాగ్రత్త అవసరం</string>
+    <string name="safety_unsafe">అసురక్షితమైన మార్గం</string>
+
+    <!-- Hazard Alerts -->
+    <string name="hazard_alert">ప్రమాదం గుర్తించబడింది</string>
+    <string name="hazard_collision">ప్రమాద హెచ్చరిక</string>
+    <string name="hazard_object">ముందు వస్తువు ఉంది</string>
+    <string name="hazard_pedestrian">ముందు పాదచారి ఉన్నారు</string>
+</resources>

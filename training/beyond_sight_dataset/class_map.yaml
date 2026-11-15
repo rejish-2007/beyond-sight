@@ -1,0 +1,43 @@
+# Beyond Sight — Canonical Class Map
+# Version: 1.0.0
+# Date: 2026-10-26
+#
+# This file is the single source of truth for class IDs and names.
+# The YOLO label format uses integer class_id (0-based).
+# All scripts MUST import from this file — never hardcode class IDs elsewhere.
+#
+# Mapping rules:
+#  - IDs are permanently assigned once training begins.
+#  - Retired classes must be commented out and NEVER reused for a different class.
+#  - All class names are lowercase, singular, underscore-separated.
+#
+# COCO source classes used directly (verified license: CC BY 4.0):
+#   person=0, chair=56, dining table=60, bottle=39, backpack=24,
+#   car=2, bicycle=1  (COCO 0-indexed)
+#
+# Our re-indexed IDs for this project:
+
+classes:
+  0: person
+  1: chair
+  2: table
+  3: bottle
+  4: backpack
+  5: car
+  6: bicycle
+
+# Planned future classes (NOT in v1 — require separate labeled data and testing):
+# future:
+#   7: stairs
+#   8: door
+#   9: floor_obstacle
+
+# COCO 2017 class-to-our-ID mapping (used in conversion scripts):
+coco_to_bs:
+  0: 0    # person -> person
+  1: 6    # bicycle -> bicycle
+  2: 5    # car -> car
+  24: 4   # backpack -> backpack
+  39: 3   # bottle -> bottle
+  56: 1   # chair -> chair
+  60: 2   # table (dining table) -> table

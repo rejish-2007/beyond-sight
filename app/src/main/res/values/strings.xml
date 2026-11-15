@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">BEYOND SIGHT</string>
+
+    <!-- Road Intelligence States -->
+    <string name="road_straight">Road Straight</string>
+    <string name="road_curve_left">Curve Left</string>
+    <string name="road_curve_right">Curve Right</string>
+    <string name="road_unknown">Unknown Road State</string>
+
+    <string name="intersection_none">No Intersection</string>
+    <string name="intersection_general">Intersection</string>
+    <string name="intersection_t_junction">T-Junction</string>
+    <string name="intersection_u_turn">U-Turn</string>
+
+    <string name="safety_safe">Safe Path</string>
+    <string name="safety_caution">Caution Advised</string>
+    <string name="safety_unsafe">Unsafe Path</string>
+
+    <!-- Hazard Alerts -->
+    <string name="hazard_alert">Hazard Detected</string>
+    <string name="hazard_collision">Collision Warning</string>
+    <string name="hazard_object">Object Ahead</string>
+    <string name="hazard_pedestrian">Pedestrian Ahead</string>
+</resources>
