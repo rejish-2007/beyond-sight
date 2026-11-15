@@ -105,15 +105,40 @@ cd C:\Users\Rejish\AndroidStudioProjects\MyApplication\training
 
 ## Class Map (Permanent — Canonical 7 Classes)
 
-| Class ID | Canonical Name | COCO Category ID |
-|:---:|:---:|:---:|
-| 0 | `person` | 0 |
-| 1 | `chair` | 56 |
-| 2 | `table` | 60 (dining table) |
-| 3 | `bottle` | 39 |
-| 4 | `backpack` | 24 |
-| 5 | `car` | 2 |
-| 6 | `bicycle` | 1 |
+| Class ID | Canonical Name | Official COCO Category ID | Scope & Documentation |
+|:---:|:---:|:---:|---|
+| 0 | `person` | 1 | Pedestrians, seated people, children, full/partial views |
+| 1 | `chair` | 62 | Armchairs, office chairs, dining chairs |
+| 2 | `table` | 67 | **COCO dining table**: Specifically dining tables/desks; does not cover arbitrary low ledges or floors |
+| 3 | `bottle` | 44 | Water bottles, beverage bottles (does not automatically include beverage cans) |
+| 4 | `backpack` | 24 | School bags, travel rucksacks, daypacks |
+| 5 | `car` | 3 | Sedans, hatchbacks, passenger vehicles, SUVs |
+| 6 | `bicycle` | 2 | Road bikes, commuter bikes, mountain bicycles |
+
+---
+
+## Deployment & Acceptance Order
+
+Do NOT enable `useLocalYolo = true` immediately after copying model files. The mandatory deployment order is:
+
+1. Complete cloud training on Google Colab (T4 GPU).
+2. Validate the trained checkpoint (`best.pt`).
+3. Evaluate the held-out test dataset (200 images, review threshold mAP@50 ≥ 0.40).
+4. Export the TFLite model (`beyond_sight_yolo.tflite`).
+5. Inspect actual TFLite tensor specifications (input/output shape, dtype, NCHW/NHWC).
+6. Run PyTorch-versus-TFLite parity testing on identical test images.
+7. Copy validated model assets into `app/src/main/assets/`.
+8. Build the Android APK (`./gradlew assembleDebug`).
+9. Test on a physical Android device.
+10. Measure actual inference performance (latency, memory, thermal stability).
+11. Verify ML Kit fallback when model is absent or fails.
+12. Enable `useLocalYolo = true` ONLY after every acceptance criterion passes.
+
+Until then:
+```kotlin
+useLocalYolo = false
+```
+The application preserves the existing ML Kit fallback at all times.
 
 ---
 
