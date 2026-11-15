@@ -1,9 +1,9 @@
 # Beyond Sight — Canonical Class Map
-# Version: 1.0.0
-# Date: 2026-10-26
+# Version: 1.1.0
+# Date: 2026-11-15
 #
 # This file is the single source of truth for class IDs and names.
-# The YOLO label format uses integer class_id (0-based).
+# The YOLO label format uses integer class_id (0-based, 0 to 6).
 # All scripts MUST import from this file — never hardcode class IDs elsewhere.
 #
 # Mapping rules:
@@ -11,12 +11,7 @@
 #  - Retired classes must be commented out and NEVER reused for a different class.
 #  - All class names are lowercase, singular, underscore-separated.
 #
-# COCO source classes used directly (verified license: CC BY 4.0):
-#   person=0, chair=56, dining table=60, bottle=39, backpack=24,
-#   car=2, bicycle=1  (COCO 0-indexed)
-#
-# Our re-indexed IDs for this project:
-
+# Target classes for Beyond Sight (0-indexed):
 classes:
   0: person
   1: chair
@@ -26,18 +21,20 @@ classes:
   5: car
   6: bicycle
 
-# Planned future classes (NOT in v1 — require separate labeled data and testing):
-# future:
-#   7: stairs
-#   8: door
-#   9: floor_obstacle
+# Scope and documentation:
+#   Table: The COCO source category is "dining table" (category_id: 67).
+#   In Beyond Sight, this is mapped to "table" (id: 2).
+#   It specifically detects dining tables, work desks, and similar tabletop structures,
+#   and does not represent every arbitrary horizontal surface or low ledge.
 
-# COCO 2017 class-to-our-ID mapping (used in conversion scripts):
+# Official COCO 2017 category_id (1-based non-contiguous) to Beyond Sight class ID:
+# In official COCO annotations (instances_train2017.json / instances_val2017.json),
+# category_id values are 1-based non-contiguous IDs (1 to 90).
 coco_to_bs:
-  0: 0    # person -> person
-  1: 6    # bicycle -> bicycle
-  2: 5    # car -> car
-  24: 4   # backpack -> backpack
-  39: 3   # bottle -> bottle
-  56: 1   # chair -> chair
-  60: 2   # table (dining table) -> table
+  1: 0    # person (COCO 1) -> person (BS 0)
+  62: 1   # chair (COCO 62) -> chair (BS 1)
+  67: 2   # dining table (COCO 67) -> table (BS 2)
+  44: 3   # bottle (COCO 44) -> bottle (BS 3)
+  24: 4   # backpack (COCO 24) -> backpack (BS 4)
+  3: 5    # car (COCO 3) -> car (BS 5)
+  2: 6    # bicycle (COCO 2) -> bicycle (BS 6)

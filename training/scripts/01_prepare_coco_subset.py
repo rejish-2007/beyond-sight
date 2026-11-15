@@ -29,15 +29,15 @@ import zipfile
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
-# Canonical class map
+# Canonical class map: Official COCO 2017 category_id (1-based non-contiguous) -> Beyond Sight class ID
 COCO_TO_BS = {
-    0:  0,   # person -> person
-    1:  6,   # bicycle -> bicycle
-    2:  5,   # car -> car
-    24: 4,   # backpack -> backpack
-    39: 3,   # bottle -> bottle
-    56: 1,   # chair -> chair
-    60: 2,   # dining table -> table
+    1:  0,   # person (COCO 1) -> person (BS 0)
+    62: 1,   # chair (COCO 62) -> chair (BS 1)
+    67: 2,   # dining table (COCO 67) -> table (BS 2) [Specifically dining tables/desks]
+    44: 3,   # bottle (COCO 44) -> bottle (BS 3)
+    24: 4,   # backpack (COCO 24) -> backpack (BS 4)
+    3:  5,   # car (COCO 3) -> car (BS 5)
+    2:  6,   # bicycle (COCO 2) -> bicycle (BS 6)
 }
 
 BS_NAMES = {

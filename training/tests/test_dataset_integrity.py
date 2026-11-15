@@ -38,7 +38,13 @@ def coco_bbox_to_yolo(img_w, img_h, bbox):
 
 
 COCO_TO_BS = {
-    0: 0, 1: 6, 2: 5, 24: 4, 39: 3, 56: 1, 60: 2,
+    1: 0,   # person (COCO 1) -> person (BS 0)
+    62: 1,  # chair (COCO 62) -> chair (BS 1)
+    67: 2,  # dining table (COCO 67) -> table (BS 2)
+    44: 3,  # bottle (COCO 44) -> bottle (BS 3)
+    24: 4,  # backpack (COCO 24) -> backpack (BS 4)
+    3: 5,   # car (COCO 3) -> car (BS 5)
+    2: 6,   # bicycle (COCO 2) -> bicycle (BS 6)
 }
 
 BS_NAMES = {
@@ -74,6 +80,21 @@ class TestClassMap:
         names = set(BS_NAMES.values())
         required = {"person", "chair", "table", "bottle", "backpack", "car", "bicycle"}
         assert required.issubset(names), f"Missing classes: {required - names}"
+
+    def test_official_coco_category_ids_correctly_mapped(self):
+        # Official COCO 2017 1-based non-contiguous category IDs
+        assert COCO_TO_BS[1] == 0, "COCO category 1 (person) must map to BS 0"
+        assert COCO_TO_BS[62] == 1, "COCO category 62 (chair) must map to BS 1"
+        assert COCO_TO_BS[67] == 2, "COCO category 67 (dining table) must map to BS 2"
+        assert COCO_TO_BS[44] == 3, "COCO category 44 (bottle) must map to BS 3"
+        assert COCO_TO_BS[24] == 4, "COCO category 24 (backpack) must map to BS 4"
+        assert COCO_TO_BS[3] == 5, "COCO category 3 (car) must map to BS 5"
+        assert COCO_TO_BS[2] == 6, "COCO category 2 (bicycle) must map to BS 6"
+        # Ensure 0-indexed positions are NOT mistaken for COCO category IDs
+        assert 0 not in COCO_TO_BS, "0 is not a valid COCO category_id in official annotations"
+        assert 39 not in COCO_TO_BS, "39 is a 0-indexed position, not official COCO bottle category ID (44)"
+        assert 56 not in COCO_TO_BS, "56 is a 0-indexed position, not official COCO chair category ID (62)"
+        assert 60 not in COCO_TO_BS, "60 is a 0-indexed position, not official COCO dining table category ID (67)"
 
 
 # ── Tests: BBox Conversion ─────────────────────────────────────────────────────
