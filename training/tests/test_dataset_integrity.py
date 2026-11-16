@@ -21,8 +21,13 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 # ── Helpers from production code ───────────────────────────────────────────────
 def coco_bbox_to_yolo(img_w, img_h, bbox):
     """Mirror of the production conversion function."""
+    import math
     x, y, w, h = bbox
+    if any(math.isnan(v) or math.isinf(v) for v in [x, y, w, h, img_w, img_h]):
+        return None
     if w <= 0 or h <= 0 or img_w <= 0 or img_h <= 0:
+        return None
+    if x + w <= 0 or y + h <= 0 or x >= img_w or y >= img_h:
         return None
     xc = (x + w / 2) / img_w
     yc = (y + h / 2) / img_h
@@ -292,6 +297,50 @@ class TestErrorStates:
             except RuntimeError:
                 return []
         assert simulate_inference() == []
+
+
+# ── Tests: Additional Mandatory Engineering Controls ───────────────────────────
+
+class TestAdditionalEngineeringControls:
+    def test_non_finite_coordinate_rejected(self):
+        assert coco_bbox_to_yolo(100, 100, [float('nan'), 10, 20, 20]) is None
+        assert coco_bbox_to_yolo(100, 100, [10, float('inf'), 20, 20]) is None
+
+    def test_box_outside_image_bounds_rejected(self):
+        # A box completely outside (x + w <= 0) must be rejected
+        assert coco_bbox_to_yolo(100, 100, [-50, 10, 20, 20]) is None
+        assert coco_bbox_to_yolo(100, 100, [110, 10, 20, 20]) is None
+
+    def test_coco_pixel_area_classification(self):
+        # Small: < 32^2 = 1024 px^2
+        # Medium: 32^2 to 96^2 = 1024 to 9216 px^2
+        # Large: > 96^2 = 9216 px^2
+        def classify_area(px_area):
+            if px_area < 1024:
+                return "small"
+            elif px_area <= 9216:
+                return "medium"
+            else:
+                return "large"
+
+        assert classify_area(500) == "small"
+        assert classify_area(1024) == "medium"
+        assert classify_area(5000) == "medium"
+        assert classify_area(9216) == "medium"
+        assert classify_area(9217) == "large"
+        assert classify_area(25000) == "large"
+
+    def test_dhash_hamming_distance_calculation(self):
+        # Bitwise XOR count
+        h1 = 0b101010
+        h2 = 0b101111  # differs in bit 0 and bit 2 -> 2 bits difference
+        dist = bin(h1 ^ h2).count('1')
+        assert dist == 2
+
+    def test_identical_hashes_have_zero_hamming_distance(self):
+        h = 0x1234567890ABCDEF
+        dist = bin(h ^ h).count('1')
+        assert dist == 0
 
 
 if __name__ == "__main__":

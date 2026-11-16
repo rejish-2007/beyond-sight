@@ -110,7 +110,13 @@ class YoloTfliteDetector(
     /**
      * Run inference on a camera frame bitmap.
      * Returns a LocalDetectionResult with source = "YOLO_TFLITE".
+     *
+     * ASSISTIVE SAFETY NOTICE: Object detection identifies discrete visual targets and does
+     * NOT constitute terrain clearance analysis or free-space path verification. A frame with
+     * zero detections must never be interpreted as an unobstructed walking path.
+     * Thread-safe: synchronized to prevent concurrent access to the non-thread-safe TFLite interpreter.
      */
+    @Synchronized
     fun detectObjects(bitmap: Bitmap, isFrontCamera: Boolean = false): LocalDetectionResult {
         val startTime = System.currentTimeMillis()
         val interp = interpreter
@@ -340,6 +346,7 @@ class YoloTfliteDetector(
         return if (unionArea > 0f) interArea / unionArea else 0f
     }
 
+    @Synchronized
     override fun close() {
         try {
             interpreter?.close()
