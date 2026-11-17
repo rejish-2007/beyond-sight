@@ -49,6 +49,26 @@ class YoloTfliteDetectorTest {
     }
 
     @Test
+    fun testLabelsTxtFileInAssetsMatchesCanonicalOrder() {
+        val loaded = try {
+            context.assets.open("labels.txt").bufferedReader().useLines { lines ->
+                lines.map { it.trim() }.filter { it.isNotEmpty() }.toList()
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+        assertEquals("labels.txt must contain exactly 7 classes", 7, loaded.size)
+        assertEquals("person", loaded[0])
+        assertEquals("chair", loaded[1])
+        assertEquals("table", loaded[2])
+        assertEquals("bottle", loaded[3])
+        assertEquals("backpack", loaded[4])
+        assertEquals("car", loaded[5])
+        assertEquals("bicycle", loaded[6])
+    }
+
+    @Test
     fun testGracefulFallbackWhenModelAssetMissing() {
         // Create detector with a non-existent model name
         val detector = YoloTfliteDetector(

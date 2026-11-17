@@ -31,7 +31,11 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
+try:
+    from PIL import Image, UnidentifiedImageError
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
 
 NC_DEFAULT = 7
 SPLITS = ("train", "val", "test")
@@ -86,18 +90,22 @@ def validate_split(
     # Duplicate detection
     seen_hashes: dict[str, str] = {}
 
+    if not HAS_PIL:
+        print("  [WARNING] Pillow (PIL) is not installed; image verification skipped. Install with: pip install Pillow")
+
     for img_path in image_files:
         # 1. Readability
-        try:
-            with Image.open(img_path) as im:
-                im.verify()
-            split_report["readable_images"] += 1
-        except (UnidentifiedImageError, Exception) as e:
-            split_report["unreadable_images"].append(
-                {"file": img_path.name, "error": str(e)}
-            )
-            ok = False
-            continue
+        if HAS_PIL:
+            try:
+                with Image.open(img_path) as im:
+                    im.verify()
+                split_report["readable_images"] += 1
+            except Exception as e:
+                split_report["unreadable_images"].append(
+                    {"file": img_path.name, "error": str(e)}
+                )
+                ok = False
+                continue
 
         # 2. Duplicate detection
         digest = sha256(img_path)

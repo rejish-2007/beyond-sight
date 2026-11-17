@@ -2,46 +2,41 @@
 """
 03_train.py
 -----------
-Trains a YOLO11n (or YOLOv8n) detector on the Beyond Sight dataset.
+Trains a YOLO11n detector on the Beyond Sight dataset.
 
-This script:
-  1. Verifies the dataset directory and dataset.yaml exist.
-  2. Runs a 2-epoch smoke test to confirm everything works before the full run.
-  3. Runs the full training run (default 15 epochs).
-  4. Saves the training configuration alongside checkpoints.
+Features:
+  1. Verifies dataset.yaml and class configuration.
+  2. Supports deterministic 2-epoch smoke test on a 200-image subset.
+  3. Supports full 50-epoch training run with AdamW optimizer and cosine LR.
+  4. Saves complete training metadata, checkpoint hashes, and configuration.
+  5. Supports resuming from last valid checkpoint.
 
 Usage:
-    python scripts/03_train.py \
-        --dataset_yaml /content/beyond_sight_dataset/dataset.yaml \
-        --epochs 15 \
+    python training/scripts/03_train.py \
+        --dataset_yaml data/dataset.yaml \
+        --epochs 50 \
         --imgsz 640 \
         --batch 8 \
         --project /content/beyond_sight_runs \
         --name bs_v1 \
         --smoke_test
-
-Arguments:
-    --dataset_yaml : Path to dataset.yaml
-    --model        : YOLO model checkpoint (default: yolo11n.pt)
-    --epochs       : Number of training epochs (default: 15)
-    --imgsz        : Input image size (default: 640)
-    --batch        : Batch size (default: 8, reduce if OOM)
-    --seed         : Random seed (default: 42)
-    --project      : Output project directory
-    --name         : Run name (subdirectory under project)
-    --patience     : Early stopping patience in epochs (default: 5)
-    --smoke_test   : Run 2-epoch smoke test before full training
-    --device       : Device override (e.g. 'cpu', '0'). Auto-detected by default.
-
-IMPORTANT: Do not run this script until 02_validate_dataset.py exits with code 0.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import sys
 from pathlib import Path
 from datetime import datetime
+
+
+def sha256_file(filepath: Path) -> str:
+    hasher = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        while chunk := f.read(65536):
+            hasher.update(chunk)
+    return hasher.hexdigest()
 
 
 def check_ultralytics():
@@ -51,23 +46,30 @@ def check_ultralytics():
         return True
     except ImportError:
         print("[ERROR] ultralytics is not installed.")
-        print("  Run: pip install ultralytics>=8.3.0")
+        print("  Run: pip install ultralytics==8.3.0")
         return False
 
 
-def run_smoke_test(model, dataset_yaml: str, project: str, device: str) -> bool:
-    """Run a 2-epoch smoke test. Returns True on success."""
+def run_smoke_test(model_name: str, dataset_yaml: str, project: str, device: str) -> bool:
+    """Run a 2-epoch smoke test on GPU with fraction=0.05 (200 images of 4,000). Returns True on success."""
     from ultralytics import YOLO
-    print("\n=== SMOKE TEST (2 epochs) ===")
+    print("\n=== SMOKE TEST (2 epochs, 200 samples, imgsz 640) ===")
     try:
-        m = YOLO(model)
+        m = YOLO(model_name)
         results = m.train(
             data=dataset_yaml,
             epochs=2,
-            imgsz=320,
-            batch=4,
+            fraction=0.05,
+            imgsz=640,
+            batch=8,
             seed=42,
             device=device,
+            optimizer="AdamW",
+            lr0=0.001,
+            lrf=0.01,
+            weight_decay=0.0005,
+            amp=True,
+            cos_lr=True,
             project=project,
             name="smoke_test",
             exist_ok=True,
@@ -83,108 +85,112 @@ def run_smoke_test(model, dataset_yaml: str, project: str, device: str) -> bool:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset_yaml", required=True)
+    parser.add_argument("--dataset_yaml", default="data/dataset.yaml")
     parser.add_argument("--model", default="yolo11n.pt")
-    parser.add_argument("--epochs", type=int, default=15)
+    parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--project", default="/content/beyond_sight_runs")
-    parser.add_argument("--name", default="bs_v1")
-    parser.add_argument("--patience", type=int, default=5)
-    parser.add_argument("--smoke_test", action="store_true")
-    parser.add_argument("--device", default=None)
+    parser.add_argument("--name", default="beyond_sight_yolo11n_v1")
+    parser.add_argument("--patience", type=int, default=10)
+    parser.add_argument("--smoke_test", action="store_true", help="Run 2-epoch smoke test before full training")
+    parser.add_argument("--device", default=None, help="Device (e.g. '0' for CUDA GPU, 'cpu' for CPU)")
     parser.add_argument("--resume", action="store_true", help="Resume training from last.pt in the run directory")
     args = parser.parse_args()
 
     if not check_ultralytics():
         sys.exit(1)
 
-    from ultralytics import YOLO
     import torch
+    from ultralytics import YOLO
 
-    dataset_yaml = Path(args.dataset_yaml)
-    if not dataset_yaml.exists():
-        print(f"[ERROR] dataset.yaml not found: {dataset_yaml}")
-        sys.exit(1)
-
-    # Device detection
     device = args.device
     if device is None:
         if torch.cuda.is_available():
             device = "0"
             gpu_name = torch.cuda.get_device_name(0)
-            vram_gb = torch.cuda.get_device_properties(0).total_memory / 1e9
-            print(f"  GPU detected: {gpu_name} ({vram_gb:.1f} GB VRAM)")
+            vram = torch.cuda.get_device_properties(0).total_memory / (1024**3)
+            print(f"  Detected CUDA GPU: {gpu_name} ({vram:.2f} GB VRAM)")
         else:
+            print("[WARNING] CUDA is not available. High-quality training requires an NVIDIA GPU.")
             device = "cpu"
-            print("  No GPU detected — running on CPU. Training will be slow.")
-            print("  Consider reducing batch size and epochs for CPU runs.")
 
-    # Save config
-    config = vars(args)
-    config["device_resolved"] = device
-    config["timestamp"] = datetime.utcnow().isoformat()
+    yaml_path = Path(args.dataset_yaml)
+    if not yaml_path.exists():
+        print(f"[ERROR] Dataset configuration not found: {yaml_path}")
+        sys.exit(1)
 
-    project_dir = Path(args.project)
-    project_dir.mkdir(parents=True, exist_ok=True)
-    config_path = project_dir / f"{args.name}_config.json"
-    config_path.write_text(json.dumps(config, indent=2))
-    print(f"  Training config saved: {config_path}")
+    proj_dir = Path(args.project)
+    proj_dir.mkdir(parents=True, exist_ok=True)
 
-    # Optional smoke test
     if args.smoke_test:
-        smoke_ok = run_smoke_test(args.model, str(dataset_yaml), args.project, device)
-        if not smoke_ok:
-            print("[ERROR] Smoke test failed. Fix the error above before full training.")
+        ok = run_smoke_test(args.model, str(yaml_path), str(proj_dir), device)
+        if not ok:
+            print("[ERROR] Smoke test failed. Halting before full training.")
             sys.exit(1)
 
-    # Full training
-    print(f"\n=== FULL TRAINING ({args.epochs} epochs) ===")
-    print(f"  Model   : {args.model}")
-    print(f"  Data    : {dataset_yaml}")
-    print(f"  Epochs  : {args.epochs}")
-    print(f"  ImgSz   : {args.imgsz}")
-    print(f"  Batch   : {args.batch}")
-    print(f"  Device  : {device}")
-    print(f"  Resume  : {args.resume}")
-    print(f"  Project : {args.project}/{args.name}")
+    print(f"\n=== Commencing Full YOLO11n Training ({args.epochs} epochs, imgsz {args.imgsz}) ===")
+    config = {
+        "model": args.model,
+        "epochs": args.epochs,
+        "imgsz": args.imgsz,
+        "batch": args.batch,
+        "seed": args.seed,
+        "device": device,
+        "optimizer": "AdamW",
+        "lr0": 0.001,
+        "lrf": 0.01,
+        "weight_decay": 0.0005,
+        "amp": True,
+        "cos_lr": True,
+        "patience": args.patience,
+        "timestamp": datetime.now().isoformat()
+    }
 
-    try:
-        last_ckpt = Path(args.project) / args.name / "weights" / "last.pt"
-        if args.resume and last_ckpt.exists():
-            print(f"  [RESUME] Found previous checkpoint: {last_ckpt}")
-            model = YOLO(str(last_ckpt))
-            results = model.train(resume=True)
-        else:
-            model = YOLO(args.model)
-            results = model.train(
-                data=str(dataset_yaml),
-                epochs=args.epochs,
-                imgsz=args.imgsz,
-                batch=args.batch,
-                seed=args.seed,
-                device=device,
-                project=args.project,
-                name=args.name,
-                patience=args.patience,
-                exist_ok=True,
-                verbose=True,
-                save=True,
-                save_period=5,  # Save checkpoint every 5 epochs
-            )
-        best_path = Path(args.project) / args.name / "weights" / "best.pt"
-        if best_path.exists():
-            print(f"\n  Best checkpoint: {best_path}")
-        else:
-            print("\n  [WARNING] best.pt not found after training.")
-        print("\n=== TRAINING COMPLETE ===")
-    except MemoryError:
-        print("[ERROR] Out of memory. Try reducing --batch or --imgsz.")
-        sys.exit(1)
-    except Exception as e:
-        print(f"[ERROR] Training failed: {e}")
-        sys.exit(1)
+    run_dir = proj_dir / args.name
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "training_config.json").write_text(json.dumps(config, indent=2))
+
+    if args.resume:
+        last_ckpt = run_dir / "weights" / "last.pt"
+        if not last_ckpt.exists():
+            print(f"[ERROR] Cannot resume: {last_ckpt} does not exist.")
+            sys.exit(1)
+        print(f"  Resuming training from: {last_ckpt}")
+        model = YOLO(str(last_ckpt))
+        results = model.train(resume=True)
+    else:
+        model = YOLO(args.model)
+        results = model.train(
+            data=str(yaml_path),
+            epochs=args.epochs,
+            imgsz=args.imgsz,
+            batch=args.batch,
+            seed=args.seed,
+            device=device,
+            optimizer="AdamW",
+            lr0=0.001,
+            lrf=0.01,
+            weight_decay=0.0005,
+            amp=True,
+            cos_lr=True,
+            patience=args.patience,
+            project=str(proj_dir),
+            name=args.name,
+            exist_ok=True,
+            verbose=True,
+            save=True,
+            plots=True,
+            val=True
+        )
+
+    # Compute checksum of best.pt
+    best_pt = run_dir / "weights" / "best.pt"
+    if best_pt.exists():
+        h = sha256_file(best_pt)
+        (run_dir / "weights" / "best_sha256.txt").write_text(f"{h}  best.pt\n")
+        print(f"\n  [SUCCESS] Training finished! Best checkpoint saved at: {best_pt} (SHA-256: {h[:12]}...)")
 
 
 if __name__ == "__main__":

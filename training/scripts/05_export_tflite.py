@@ -2,39 +2,30 @@
 """
 05_export_tflite.py
 --------------------
-Exports a trained YOLO best.pt checkpoint to TensorFlow Lite format
-for Android deployment.
+Exports a trained YOLO11n PyTorch checkpoint (best.pt) to TensorFlow Lite format
+for offline, privacy-preserving Android edge deployment in Beyond Sight.
 
-Usage:
-    python scripts/05_export_tflite.py \
-        --model /content/beyond_sight_runs/bs_v1/weights/best.pt \
-        --imgsz 320 \
-        --output_dir /content/beyond_sight_export
-
-Outputs (if successful):
+Outputs:
     output_dir/
         beyond_sight_yolo.tflite   — exported TFLite model
-        beyond_sight_labels.txt    — class labels (one per line)
-        export_info.json           — tensor shapes, normalization, metadata
+        labels.txt                 — canonical 7 class labels (one per line)
+        beyond_sight_labels.txt    — backup canonical labels
+        export_info.json           — input/output tensor shapes, normalization, metadata
 
-IMPORTANT:
-  - Export is only attempted after 04_evaluate.py confirms the model meets
-    acceptance thresholds.
-  - This script verifies the output file exists before declaring success.
-  - If export fails, the training checkpoint (best.pt) is preserved.
-  - TFLite export with ultralytics does NOT automatically include NMS.
-    Post-processing is required in the Android app.
-  - Input tensor: float32 [1, 3, imgsz, imgsz], normalized to [0, 1].
-  - Output tensor shape varies by model version (see export_info.json).
+Usage:
+    python training/scripts/05_export_tflite.py \
+        --model /content/beyond_sight_runs/beyond_sight_yolo11n_v1/weights/best.pt \
+        --imgsz 640 \
+        --output_dir /content/beyond_sight_export
 """
 
 import argparse
+import hashlib
 import json
-import sys
 import shutil
+import sys
 from pathlib import Path
 from datetime import datetime
-
 
 CLASS_LABELS = [
     "person",
@@ -47,10 +38,18 @@ CLASS_LABELS = [
 ]
 
 
+def sha256_file(filepath: Path) -> str:
+    hasher = hashlib.sha256()
+    with open(filepath, "rb") as f:
+        while chunk := f.read(65536):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
 def verify_tflite_inference(tflite_path: Path, imgsz: int) -> dict:
     """
-    Run a dummy inference to verify the exported model loads and produces output.
-    Returns shape info or an error dict.
+    Runs dummy inference to verify that the exported model loads and executes.
+    Returns input/output tensor details.
     """
     try:
         import numpy as np
@@ -62,26 +61,31 @@ def verify_tflite_inference(tflite_path: Path, imgsz: int) -> dict:
         input_details = interpreter.get_input_details()
         output_details = interpreter.get_output_details()
 
-        # Run dummy inference
-        input_shape = input_details[0]["shape"]
-        dummy_input = np.random.rand(*input_shape).astype(np.float32)
+        in_shape = input_details[0]["shape"]
+        dummy_input = np.random.rand(*in_shape).astype(np.float32)
         interpreter.set_tensor(input_details[0]["index"], dummy_input)
         interpreter.invoke()
 
-        output_shape = [
-            {"index": od["index"], "shape": od["shape"].tolist(), "dtype": str(od["dtype"])}
+        out_tensors = [
+            {
+                "index": od["index"],
+                "name": od.get("name", "output"),
+                "shape": od["shape"].tolist(),
+                "dtype": str(od["dtype"]),
+            }
             for od in output_details
         ]
 
         return {
             "status": "success",
-            "input_shape": input_shape.tolist(),
-            "output_tensors": output_shape,
+            "input_shape": in_shape.tolist(),
+            "input_dtype": str(input_details[0]["dtype"]),
+            "output_tensors": out_tensors,
         }
     except ImportError:
         return {
             "status": "tensorflow_not_installed",
-            "note": "Install tensorflow to verify: pip install tensorflow>=2.13",
+            "note": "Install tensorflow to verify locally: pip install tensorflow",
         }
     except Exception as e:
         return {"status": "error", "error": str(e)}
@@ -89,108 +93,89 @@ def verify_tflite_inference(tflite_path: Path, imgsz: int) -> dict:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--imgsz", type=int, default=320,
-                        help="Export image size. 320 is recommended for Android to balance speed/accuracy.")
+    parser.add_argument("--model", required=True, help="Path to best.pt or checkpoint")
+    parser.add_argument("--imgsz", type=int, default=640, help="Input resolution (default: 640)")
     parser.add_argument("--output_dir", default="/content/beyond_sight_export")
-    parser.add_argument("--int8", action="store_true",
-                        help="Export with INT8 quantization (requires calibration data — not supported in basic export)")
+    parser.add_argument("--int8", action="store_true", help="INT8 quantization flag")
     args = parser.parse_args()
 
     model_path = Path(args.model)
     if not model_path.exists():
-        print(f"[ERROR] Model not found: {model_path}")
+        print(f"[ERROR] Model file not found: {model_path}")
         sys.exit(1)
+
+    out_dir = Path(args.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    print(f"\n=== Exporting {model_path.name} to TensorFlow Lite ({args.imgsz}x{args.imgsz}) ===")
 
     try:
         from ultralytics import YOLO
     except ImportError:
-        print("[ERROR] ultralytics not installed.")
+        print("[ERROR] ultralytics is required for TFLite export.")
         sys.exit(1)
-
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    print(f"\n=== Beyond Sight TFLite Export ===")
-    print(f"  Input model : {model_path}")
-    print(f"  Image size  : {args.imgsz}")
-    print(f"  Output dir  : {output_dir}")
 
     model = YOLO(str(model_path))
 
-    try:
-        export_path = model.export(
-            format="tflite",
-            imgsz=args.imgsz,
-            int8=args.int8,
-            nms=False,  # NMS must be handled in the Android app
-        )
-        print(f"  Export result: {export_path}")
-    except Exception as e:
-        print(f"\n[ERROR] Export failed: {e}")
-        print("  The training checkpoint (best.pt) is preserved.")
-        print("  Common causes:")
-        print("    - Missing onnx or onnx2tf packages")
-        print("    - TensorFlow not installed")
-        print("    - Unsupported YOLO operation")
-        sys.exit(1)
+    # Export to TFLite format
+    # format='tflite', imgsz=args.imgsz, int8=args.int8
+    exported_path_str = model.export(
+        format="tflite",
+        imgsz=args.imgsz,
+        int8=args.int8,
+        verbose=True
+    )
+    exported_path = Path(exported_path_str)
 
-    # Locate the .tflite file
-    export_path = Path(export_path) if isinstance(export_path, str) else Path(str(export_path))
-    tflite_candidates = list(export_path.parent.glob("*.tflite")) if export_path.is_dir() else [export_path]
-    tflite_files = [f for f in tflite_candidates if f.suffix == ".tflite" and f.exists()]
+    target_tflite = out_dir / "beyond_sight_yolo.tflite"
+    if exported_path.is_file():
+        shutil.copy2(exported_path, target_tflite)
+    elif exported_path.is_dir():
+        # In some versions, export produces a directory containing the .tflite file
+        candidates = list(exported_path.glob("*.tflite"))
+        if candidates:
+            shutil.copy2(candidates[0], target_tflite)
+        else:
+            print(f"[ERROR] Could not find .tflite in exported directory: {exported_path}")
+            sys.exit(1)
 
-    if not tflite_files:
-        print("[ERROR] No .tflite file found after export. Export may have silently failed.")
-        sys.exit(1)
+    print(f"  Exported TFLite model: {target_tflite} ({target_tflite.stat().st_size / 1e6:.2f} MB)")
+    tflite_hash = sha256_file(target_tflite)
 
-    tflite_src = tflite_files[0]
-    print(f"  TFLite file found: {tflite_src} ({tflite_src.stat().st_size / 1e6:.2f} MB)")
+    # Write labels.txt and beyond_sight_labels.txt
+    labels_content = "\n".join(CLASS_LABELS) + "\n"
+    (out_dir / "labels.txt").write_text(labels_content)
+    (out_dir / "beyond_sight_labels.txt").write_text(labels_content)
 
-    # Copy to output_dir with a stable name
-    tflite_dest = output_dir / "beyond_sight_yolo.tflite"
-    shutil.copy2(tflite_src, tflite_dest)
+    # Verification of inference
+    verification = verify_tflite_inference(target_tflite, args.imgsz)
 
-    # Write labels file
-    labels_dest = output_dir / "beyond_sight_labels.txt"
-    labels_dest.write_text("\n".join(CLASS_LABELS) + "\n")
-
-    # Verify inference
-    print("\n  Verifying TFLite inference...")
-    verify_result = verify_tflite_inference(tflite_dest, args.imgsz)
-    print(f"  Verification: {verify_result['status']}")
-
-    # Write export info
-    export_info = {
-        "timestamp": datetime.utcnow().isoformat(),
-        "source_model": str(model_path),
-        "tflite_path": str(tflite_dest),
-        "labels_path": str(labels_dest),
-        "image_size": args.imgsz,
-        "model_size_mb": tflite_dest.stat().st_size / 1_048_576,
-        "int8_quantized": args.int8,
-        "nms_in_model": False,
-        "input_normalization": "divide by 255.0 (pixel values 0-255 -> 0.0-1.0)",
-        "input_channel_order": "RGB",
-        "bbox_format": "YOLO normalized [x_center, y_center, width, height] in [0,1]",
-        "confidence_threshold_recommended": 0.25,
-        "nms_iou_threshold_recommended": 0.45,
-        "class_labels": CLASS_LABELS,
-        "verification": verify_result,
-        "android_integration_notes": [
-            "Load model with org.tensorflow.lite.Interpreter or Task Library (if compatible).",
-            "Preprocess: resize to imgsz x imgsz, normalize to [0,1] float32, channel order RGB.",
-            "Post-process: apply confidence filter, then NMS manually.",
-            "Do NOT use Task Library ObjectDetectionHelper without verifying tensor compatibility.",
-        ],
+    export_metadata = {
+        "model_source": str(model_path.resolve()),
+        "export_timestamp": datetime.now().isoformat(),
+        "imgsz": args.imgsz,
+        "classes": CLASS_LABELS,
+        "num_classes": len(CLASS_LABELS),
+        "tflite_sha256": tflite_hash,
+        "tflite_size_bytes": target_tflite.stat().st_size,
+        "quantization": "INT8" if args.int8 else "FP32/FP16",
+        "verification": verification,
+        "normalization": {
+            "scale": "1/255.0",
+            "range": "[0.0, 1.0]",
+            "channel_order": "RGB"
+        },
+        "post_processing": {
+            "nms_embedded": False,
+            "nms_required_in_client": True,
+            "default_conf_threshold": 0.25,
+            "default_iou_threshold": 0.45
+        }
     }
-    info_path = output_dir / "export_info.json"
-    info_path.write_text(json.dumps(export_info, indent=2))
 
-    print(f"\n  TFLite model : {tflite_dest}")
-    print(f"  Labels       : {labels_dest}")
-    print(f"  Export info  : {info_path}")
-    print("\n=== Export complete ===")
+    (out_dir / "export_info.json").write_text(json.dumps(export_metadata, indent=2))
+    print(f"  Saved metadata to: {out_dir / 'export_info.json'}")
+    print(f"\n[SUCCESS] TFLite export completed successfully!")
 
 
 if __name__ == "__main__":

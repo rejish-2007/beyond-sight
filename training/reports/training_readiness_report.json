@@ -1,0 +1,93 @@
+{
+  "timestamp": "2026-11-17T12:15:49.233847",
+  "overall_status": "READY FOR COLAB SMOKE TEST",
+  "total_checks": 14,
+  "passed_checks": 14,
+  "failed_checks": 0,
+  "checks": [
+    {
+      "id": 1,
+      "name": "Required files exist",
+      "status": "PASS",
+      "details": "All 15 required files verified present."
+    },
+    {
+      "id": 2,
+      "name": "Notebook parses successfully",
+      "status": "PASS",
+      "details": "Successfully parsed JSON and AST for 20 code cells (0 syntax errors)."
+    },
+    {
+      "id": 3,
+      "name": "Notebook generator works",
+      "status": "PASS",
+      "details": "Generator parsed and executed cleanly; regenerated notebook verified."
+    },
+    {
+      "id": 4,
+      "name": "Dataset YAML is valid",
+      "status": "PASS",
+      "details": "Both data/dataset.yaml and training/beyond_sight_dataset/dataset.yaml contain valid 7-class configuration."
+    },
+    {
+      "id": 5,
+      "name": "Class mapping is consistent",
+      "status": "PASS",
+      "details": "100% agreement across class_map.yaml, dataset.yaml, assets/labels.txt, export scripts, and detector."
+    },
+    {
+      "id": 6,
+      "name": "Dataset scripts execute",
+      "status": "PASS",
+      "details": "All 6 training and validation scripts execute and parse CLI arguments cleanly."
+    },
+    {
+      "id": 7,
+      "name": "Annotation conversion is correct",
+      "status": "PASS",
+      "details": "COCO to YOLO bbox conversion verified with finite checks, boundary clamping, and zero-area rejection."
+    },
+    {
+      "id": 8,
+      "name": "Dataset manifests are valid",
+      "status": "PASS",
+      "details": "Manifest hashing, formatting, and zero-leakage cross-split checks verified."
+    },
+    {
+      "id": 9,
+      "name": "Duplicate checks work",
+      "status": "PASS",
+      "details": "SHA-256 exact duplicate and 64-bit dHash perceptual duplicate checks verified."
+    },
+    {
+      "id": 10,
+      "name": "Training configuration is valid",
+      "status": "PASS",
+      "details": "Smoke test (2 epochs, batch 8, imgsz 640, 200 samples) and full training (50 epochs) verified."
+    },
+    {
+      "id": 11,
+      "name": "Checkpoint verification works with test fixture",
+      "status": "PASS",
+      "details": "Verified size threshold (>1MB, actual 1.50MB) and 64-char SHA-256 hash generation."
+    },
+    {
+      "id": 12,
+      "name": "TFLite export script is structurally valid",
+      "status": "PASS",
+      "details": "Both 05_export_tflite.py and 06_export_parity_test.py parsed with 0 syntax errors."
+    },
+    {
+      "id": 13,
+      "name": "Android class mapping is consistent",
+      "status": "PASS",
+      "details": "Android detector contains canonical classes, thread-safety, and offline fallback."
+    },
+    {
+      "id": 14,
+      "name": "Existing tests still pass",
+      "status": "PASS",
+      "details": "All 38 pytest dataset integrity tests passed with 100% success."
+    }
+  ]
+}

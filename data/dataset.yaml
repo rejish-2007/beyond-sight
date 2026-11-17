@@ -1,0 +1,24 @@
+# Beyond Sight Dataset Configuration
+# Canonical single source of truth for YOLO training
+# Compatible with Ultralytics YOLO (YOLO11n)
+
+path: /content/beyond_sight_dataset   # Root path when running in Google Colab
+train: images/train
+val: images/val
+test: images/test
+
+nc: 7  # Number of classes
+
+names:
+  0: person
+  1: chair
+  2: table
+  3: bottle
+  4: backpack
+  5: car
+  6: bicycle
+
+# Dataset provenance
+source: COCO 2017 subset (train2017 for train, val2017 for val, disjoint val2017 for test)
+license: CC BY 4.0
+version: "1.1.0"

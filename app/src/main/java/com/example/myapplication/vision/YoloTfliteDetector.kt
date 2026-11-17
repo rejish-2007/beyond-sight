@@ -21,8 +21,8 @@ import java.nio.channels.FileChannel
 class YoloTfliteDetector(
     private val context: Context,
     val modelFileName: String = "beyond_sight_yolo.tflite",
-    val labelsFileName: String = "beyond_sight_labels.txt",
-    val inputSize: Int = 320,
+    val labelsFileName: String = "labels.txt",
+    val inputSize: Int = 640,
     var confThreshold: Float = 0.25f,
     var iouThreshold: Float = 0.45f
 ) : AutoCloseable {
@@ -43,26 +43,36 @@ class YoloTfliteDetector(
     private var numClasses: Int = 7
     private var numAnchors: Int = 2100
 
+    var modelInputWidth: Int = inputSize
+        private set
+    var modelInputHeight: Int = inputSize
+        private set
+
     init {
         loadLabels()
         loadModel()
     }
 
     private fun loadLabels() {
-        try {
-            context.assets.open(labelsFileName).bufferedReader().useLines { lines ->
-                val loaded = lines.map { it.trim() }.filter { it.isNotEmpty() }.toList()
-                if (loaded.isNotEmpty()) {
-                    labels = loaded
-                    numClasses = labels.size
-                    Log.i(TAG, "Loaded ${labels.size} labels from $labelsFileName")
+        val candidateFiles = listOf(labelsFileName, "labels.txt", "beyond_sight_labels.txt")
+        for (candidate in candidateFiles) {
+            try {
+                context.assets.open(candidate).bufferedReader().useLines { lines ->
+                    val loaded = lines.map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                    if (loaded.isNotEmpty()) {
+                        labels = loaded
+                        numClasses = labels.size
+                        Log.i(TAG, "Loaded ${labels.size} labels from $candidate")
+                        return
+                    }
                 }
+            } catch (e: Exception) {
+                // Try next candidate
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not load $labelsFileName from assets; using default 7 classes. (${e.message})")
-            labels = DEFAULT_CLASSES
-            numClasses = labels.size
         }
+        Log.w(TAG, "Could not load labels from assets; using default 7 classes.")
+        labels = DEFAULT_CLASSES
+        numClasses = labels.size
     }
 
     private fun loadModel() {
@@ -84,6 +94,15 @@ class YoloTfliteDetector(
             val inShape = inTensor.shape()
             // Check NCHW [1, 3, H, W] vs NHWC [1, H, W, 3]
             isNchw = inShape.size == 4 && inShape[1] == 3
+            if (inShape.size == 4) {
+                if (isNchw) {
+                    modelInputHeight = inShape[2]
+                    modelInputWidth = inShape[3]
+                } else {
+                    modelInputHeight = inShape[1]
+                    modelInputWidth = inShape[2]
+                }
+            }
 
             val outTensor = interp.getOutputTensor(0)
             val outShape = outTensor.shape()
@@ -97,7 +116,7 @@ class YoloTfliteDetector(
 
             interpreter = interp
             isModelAvailable = true
-            Log.i(TAG, "Successfully loaded $modelFileName (inputShape=${inShape.contentToString()}, isNchw=$isNchw, anchors=$numAnchors)")
+            Log.i(TAG, "Successfully loaded $modelFileName (inputShape=${inShape.contentToString()}, isNchw=$isNchw, anchors=$numAnchors, resolution=${modelInputWidth}x${modelInputHeight})")
         } catch (e: IOException) {
             isModelAvailable = false
             Log.w(TAG, "Model file '$modelFileName' not found in assets. YoloTfliteDetector disabled until model is placed in assets/.")
@@ -133,8 +152,10 @@ class YoloTfliteDetector(
 
         try {
             // 1. Preprocessing: Resize & Normalize to float32 [0.0f, 1.0f]
-            val resized = Bitmap.createScaledBitmap(bitmap, inputSize, inputSize, true)
-            val inputBuffer = preprocessBitmap(resized, isNchw)
+            val effWidth = if (modelInputWidth > 0) modelInputWidth else inputSize
+            val effHeight = if (modelInputHeight > 0) modelInputHeight else inputSize
+            val resized = Bitmap.createScaledBitmap(bitmap, effWidth, effHeight, true)
+            val inputBuffer = preprocessBitmap(resized, effWidth, effHeight, isNchw)
             if (resized != bitmap) {
                 resized.recycle()
             }
@@ -173,12 +194,12 @@ class YoloTfliteDetector(
                     var w = rawBoxes[2][a]
                     var h = rawBoxes[3][a]
 
-                    // If coordinates are in pixels [0, inputSize], normalize to [0, 1]
+                    // If coordinates are in pixels [0, effWidth/Height], normalize to [0, 1]
                     if (cx > 1.0f || w > 1.0f || cy > 1.0f || h > 1.0f) {
-                        cx /= inputSize
-                        cy /= inputSize
-                        w /= inputSize
-                        h /= inputSize
+                        cx /= effWidth
+                        cy /= effHeight
+                        w /= effWidth
+                        h /= effHeight
                     }
 
                     var xmin = (cx - w / 2f).coerceIn(0f, 1f)
@@ -256,18 +277,18 @@ class YoloTfliteDetector(
         }
     }
 
-    private fun preprocessBitmap(bitmap: Bitmap, nchw: Boolean): ByteBuffer {
+    private fun preprocessBitmap(bitmap: Bitmap, width: Int, height: Int, nchw: Boolean): ByteBuffer {
         val bytesPerChannel = 4 // float32
-        val buffer = ByteBuffer.allocateDirect(1 * 3 * inputSize * inputSize * bytesPerChannel).apply {
+        val buffer = ByteBuffer.allocateDirect(1 * 3 * width * height * bytesPerChannel).apply {
             order(ByteOrder.nativeOrder())
         }
 
-        val pixels = IntArray(inputSize * inputSize)
-        bitmap.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
 
         if (nchw) {
             // Planar format [1, 3, H, W]
-            val totalPixels = inputSize * inputSize
+            val totalPixels = width * height
             // Channel R
             for (i in 0 until totalPixels) {
                 val p = pixels[i]
