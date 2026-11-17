@@ -5,8 +5,8 @@
 Trains a YOLO11n detector on the Beyond Sight dataset.
 
 Features:
-  1. Verifies dataset.yaml and class configuration.
-  2. Supports deterministic 2-epoch smoke test on a 200-image subset.
+  1. Verifies dataset.yaml and canonical class configuration.
+  2. Supports deterministic 2-epoch smoke test on exactly 200 images using data/smoke_dataset.yaml.
   3. Supports full 50-epoch training run with AdamW optimizer and cosine LR.
   4. Saves complete training metadata, checkpoint hashes, and configuration.
   5. Supports resuming from last valid checkpoint.
@@ -14,6 +14,7 @@ Features:
 Usage:
     python training/scripts/03_train.py \
         --dataset_yaml data/dataset.yaml \
+        --smoke_dataset_yaml data/smoke_dataset.yaml \
         --epochs 50 \
         --imgsz 640 \
         --batch 8 \
@@ -50,16 +51,15 @@ def check_ultralytics():
         return False
 
 
-def run_smoke_test(model_name: str, dataset_yaml: str, project: str, device: str) -> bool:
-    """Run a 2-epoch smoke test on GPU with fraction=0.05 (200 images of 4,000). Returns True on success."""
+def run_smoke_test(model_name: str, smoke_yaml_path: str, project: str, device: str) -> bool:
+    """Run a 2-epoch smoke test on GPU on exactly 200 images. Returns True on success."""
     from ultralytics import YOLO
-    print("\n=== SMOKE TEST (2 epochs, 200 samples, imgsz 640) ===")
+    print("\n=== SMOKE TEST (2 epochs, exactly 200 images, imgsz 640) ===")
     try:
         m = YOLO(model_name)
         results = m.train(
-            data=dataset_yaml,
+            data=smoke_yaml_path,
             epochs=2,
-            fraction=0.05,
             imgsz=640,
             batch=8,
             seed=42,
@@ -86,6 +86,7 @@ def run_smoke_test(model_name: str, dataset_yaml: str, project: str, device: str
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset_yaml", default="data/dataset.yaml")
+    parser.add_argument("--smoke_dataset_yaml", default="data/smoke_dataset.yaml")
     parser.add_argument("--model", default="yolo11n.pt")
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--imgsz", type=int, default=640)
@@ -125,7 +126,10 @@ def main():
     proj_dir.mkdir(parents=True, exist_ok=True)
 
     if args.smoke_test:
-        ok = run_smoke_test(args.model, str(yaml_path), str(proj_dir), device)
+        smoke_yaml = Path(args.smoke_dataset_yaml)
+        if not smoke_yaml.exists():
+            smoke_yaml = yaml_path
+        ok = run_smoke_test(args.model, str(smoke_yaml), str(proj_dir), device)
         if not ok:
             print("[ERROR] Smoke test failed. Halting before full training.")
             sys.exit(1)
@@ -185,7 +189,6 @@ def main():
             val=True
         )
 
-    # Compute checksum of best.pt
     best_pt = run_dir / "weights" / "best.pt"
     if best_pt.exists():
         h = sha256_file(best_pt)

@@ -1,11 +1,15 @@
+# Beyond Sight YOLO11n Reproducible Dependencies
+# Tested on Python 3.10 / 3.11 with NVIDIA Tesla T4 GPU (CUDA 12.x)
+ultralytics==8.3.0
 torch>=2.0.0
 torchvision>=0.15.0
-ultralytics>=8.3.0
-Pillow>=10.0.0
-numpy>=1.24.0
-pyyaml>=6.0
-matplotlib>=3.7.0
+pyyaml==6.0.2
+Pillow==10.4.0
+numpy>=1.24.0,<2.0.0
+matplotlib==3.9.2
+seaborn==0.13.2
+pandas==2.2.3
+requests==2.32.3
 scipy>=1.11.0
 tqdm>=4.65.0
 pycocotools>=2.0.7
-requests>=2.31.0

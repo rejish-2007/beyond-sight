@@ -1,0 +1,23 @@
+# Beyond Sight 200-Sample Deterministic Smoke Dataset Configuration
+# Single source of truth for Level 2 smoke-test training
+
+path: /content/beyond_sight_dataset   # Root path when running in Google Colab
+train: manifests/smoke_manifest.txt   # Exactly 200 deterministic training images
+val: images/val                       # Independent validation split (1,000 images)
+test: images/test                     # Disjoint held-out test split (1,000 images)
+
+nc: 7  # Number of classes
+
+names:
+  0: person
+  1: chair
+  2: table
+  3: bottle
+  4: backpack
+  5: car
+  6: bicycle
+
+# Dataset provenance
+source: COCO 2017 subset (200 deterministic train images from train2017, disjoint from val/test)
+license: CC BY 4.0
+version: "1.1.0"
