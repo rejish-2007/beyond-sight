@@ -304,15 +304,45 @@ cells = [
             "val_url = \"http://images.cocodataset.org/val2017/\"\n",
             "train_url = \"http://images.cocodataset.org/train2017/\"\n",
             "\n",
-            "print(\"1. Building Validation Split (500 images from val2017)...\")\n",
-            "val_ids = build_split(val_ann, val_url, DATASET_ROOT/\"images/val\", DATASET_ROOT/\"labels/val\", 500, random.Random(42), manifest_path=DRIVE_DIR/\"reports/val_manifest.json\")\n",
-            "print(\"2. Building Held-out Test Split (500 images from val2017, disjoint from val)...\")\n",
-            "test_ids = build_split(val_ann, val_url, DATASET_ROOT/\"images/test\", DATASET_ROOT/\"labels/test\", 500, random.Random(43), exclude=val_ids, manifest_path=DRIVE_DIR/\"reports/test_manifest.json\")\n",
+            "print(\"1. Building Validation Split (1,000 images from val2017)...\")\n",
+            "val_ids = build_split(val_ann, val_url, DATASET_ROOT/\"images/val\", DATASET_ROOT/\"labels/val\", 1000, random.Random(42), manifest_path=DRIVE_DIR/\"reports/val_manifest.json\")\n",
+            "print(\"2. Building Held-out Test Split (1,000 images from val2017, disjoint from val)...\")\n",
+            "test_ids = build_split(val_ann, val_url, DATASET_ROOT/\"images/test\", DATASET_ROOT/\"labels/test\", 1000, random.Random(43), exclude=val_ids, manifest_path=DRIVE_DIR/\"reports/test_manifest.json\")\n",
             "print(\"3. Building Training Split (4,000 images from train2017)...\")\n",
             "train_ids = build_split(train_ann, train_url, DATASET_ROOT/\"images/train\", DATASET_ROOT/\"labels/train\", 4000, random.Random(44), manifest_path=DRIVE_DIR/\"reports/train_manifest.json\")\n",
-            "print(\"Dataset splits downloaded and converted successfully (Total: 5,000 images).\")\n",
+            "print(\"Dataset splits downloaded and converted successfully (Total: 6,000 images).\")\n",
             "(DRIVE_DIR / \"reports/annotation_rejection_audit.json\").write_text(json.dumps(dict(rejection_audit), indent=2))\n",
-            "print(f\"Annotation rejections audit recorded to Drive: {dict(rejection_audit)}\")\n"
+            "print(f\"Annotation rejections audit recorded to Drive: {dict(rejection_audit)}\")\n",
+            "\n",
+            "# Generate deterministic 200-sample smoke manifest\n",
+            "train_imgs = sorted(list((DATASET_ROOT / \"images/train\").glob(\"*.jpg\")))\n",
+            "smoke_rng = random.Random(42)\n",
+            "smoke_subset = list(train_imgs)\n",
+            "smoke_rng.shuffle(smoke_subset)\n",
+            "smoke_subset_200 = smoke_subset[:min(200, len(smoke_subset))]\n",
+            "smoke_lines = [str(p.resolve()) for p in smoke_subset_200]\n",
+            "(DATASET_ROOT / \"manifests\").mkdir(parents=True, exist_ok=True)\n",
+            "(DRIVE_DIR / \"manifests\").mkdir(parents=True, exist_ok=True)\n",
+            "(DATASET_ROOT / \"manifests/smoke_manifest.txt\").write_text(\"\\n\".join(smoke_lines) + \"\\n\")\n",
+            "(DRIVE_DIR / \"manifests/smoke_manifest.txt\").write_text(\"\\n\".join(smoke_lines) + \"\\n\")\n",
+            "smoke_yaml_content = f\"\"\"# Beyond Sight 200-Sample Deterministic Smoke Dataset\n",
+            "path: {DATASET_ROOT.resolve()}\n",
+            "train: manifests/smoke_manifest.txt\n",
+            "val: images/val\n",
+            "\n",
+            "nc: 7\n",
+            "names:\n",
+            "  0: person\n",
+            "  1: chair\n",
+            "  2: table\n",
+            "  3: bottle\n",
+            "  4: backpack\n",
+            "  5: car\n",
+            "  6: bicycle\n",
+            "\"\"\"\n",
+            "(DATASET_ROOT / \"smoke_dataset.yaml\").write_text(smoke_yaml_content)\n",
+            "(DRIVE_DIR / \"smoke_dataset.yaml\").write_text(smoke_yaml_content)\n",
+            "print(f\"Generated deterministic smoke manifest ({len(smoke_subset_200)} images) and smoke_dataset.yaml\")\n"
         ]
     },
     {
@@ -901,7 +931,7 @@ cells = [
         "metadata": {},
         "outputs": [],
         "source": [
-            "# Step 8.2: Evaluate best.pt on validation split (500 images)\n",
+            "# Step 8.2: Evaluate best.pt on validation split (1,000 images)\n",
             "eval_model = YOLO(str(best_pt))\n",
             "val_metrics = eval_model.val(data=str(yaml_path), split=\"val\", imgsz=640)\n",
             "print(\"=== VALIDATION RESULTS ===\")\n",
@@ -916,7 +946,7 @@ cells = [
         "metadata": {},
         "source": [
             "## Stage 9 — Independent Held-Out Test Evaluation & Error Analysis\n",
-            "Evaluates `best.pt` on the untouched 500-image held-out test split against targets (mAP@50 $\\ge 0.50$, Precision $\\ge 0.70$, Recall $\\ge 0.65$), generates the confusion matrix, and performs categorized error analysis."
+            "Evaluates `best.pt` on the untouched 1,000-image held-out test split against targets (mAP@50 $\\ge 0.50$, Precision $\\ge 0.70$, Recall $\\ge 0.65$), generates the confusion matrix, and performs categorized error analysis."
         ]
     },
     {
@@ -925,7 +955,7 @@ cells = [
         "metadata": {},
         "outputs": [],
         "source": [
-            "# Step 9.1: Independent held-out test set evaluation (500 images)\n",
+            "# Step 9.1: Independent held-out test set evaluation (1,000 images)\n",
             "test_metrics = eval_model.val(data=str(yaml_path), split=\"test\", imgsz=640)\n",
             "test_map50 = test_metrics.box.map50\n",
             "test_prec = test_metrics.box.mp\n",
