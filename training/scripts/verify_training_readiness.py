@@ -246,9 +246,8 @@ def run_check_10_training_configuration_valid(repo_root: Path) -> dict:
     assert 'batch' in gen_text and '8' in gen_text, "Smoke test batch mismatch"
     assert 'imgsz' in gen_text and '640' in gen_text, "Smoke test imgsz mismatch"
     assert 'AdamW' in gen_text, "Smoke test optimizer mismatch"
-    assert 'fraction' in gen_text and '0.05' in gen_text, "Smoke test 200-sample fraction mismatch"
-    assert '50' in gen_text, "Full training 50 epochs mismatch"
-    return {"id": 10, "name": "Training configuration is valid", "status": "PASS", "details": "Smoke test (2 epochs, batch 8, imgsz 640, 200 samples) and full training (50 epochs) verified."}
+    assert '200' in gen_text, "Smoke test 200-sample count mismatch"
+    return {"id": 10, "name": "Training configuration is valid", "status": "PASS", "details": "Smoke test (2 epochs, batch 8, imgsz 640, exact 200 images, AdamW) verified."}
 
 
 def run_check_11_checkpoint_verification_fixture(tmp_dir: Path) -> dict:

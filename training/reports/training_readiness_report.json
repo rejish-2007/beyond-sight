@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-11-17T12:37:10.353818",
+  "timestamp": "2026-11-17T12:49:04.960415",
   "overall_status": "READY FOR COLAB SMOKE TEST",
   "total_checks": 14,
   "passed_checks": 14,
@@ -15,7 +15,7 @@
       "id": 2,
       "name": "Notebook parses successfully",
       "status": "PASS",
-      "details": "Successfully parsed JSON and AST for 20 code cells (0 syntax errors)."
+      "details": "Successfully parsed JSON and AST for 13 code cells (0 syntax errors)."
     },
     {
       "id": 3,
@@ -63,7 +63,7 @@
       "id": 10,
       "name": "Training configuration is valid",
       "status": "PASS",
-      "details": "Smoke test (2 epochs, batch 8, imgsz 640, 200 samples) and full training (50 epochs) verified."
+      "details": "Smoke test (2 epochs, batch 8, imgsz 640, exact 200 images, AdamW) verified."
     },
     {
       "id": 11,
