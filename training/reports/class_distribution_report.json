@@ -1,0 +1,170 @@
+{
+  "mode": "full",
+  "labels_dir": "C:\\Users\\Rejish\\AndroidStudioProjects\\MyApplication\\training\\beyond_sight_dataset\\labels",
+  "canonical_classes": {
+    "0": "person",
+    "1": "chair",
+    "2": "table",
+    "3": "bottle",
+    "4": "backpack",
+    "5": "car",
+    "6": "bicycle"
+  },
+  "splits": {
+    "train": {
+      "split": "train",
+      "total_instances": 0,
+      "per_class": {
+        "0": {
+          "name": "person",
+          "count": 0
+        },
+        "1": {
+          "name": "chair",
+          "count": 0
+        },
+        "2": {
+          "name": "table",
+          "count": 0
+        },
+        "3": {
+          "name": "bottle",
+          "count": 0
+        },
+        "4": {
+          "name": "backpack",
+          "count": 0
+        },
+        "5": {
+          "name": "car",
+          "count": 0
+        },
+        "6": {
+          "name": "bicycle",
+          "count": 0
+        }
+      },
+      "label_files": 0
+    },
+    "val": {
+      "split": "val",
+      "total_instances": 0,
+      "per_class": {
+        "0": {
+          "name": "person",
+          "count": 0
+        },
+        "1": {
+          "name": "chair",
+          "count": 0
+        },
+        "2": {
+          "name": "table",
+          "count": 0
+        },
+        "3": {
+          "name": "bottle",
+          "count": 0
+        },
+        "4": {
+          "name": "backpack",
+          "count": 0
+        },
+        "5": {
+          "name": "car",
+          "count": 0
+        },
+        "6": {
+          "name": "bicycle",
+          "count": 0
+        }
+      },
+      "label_files": 0
+    },
+    "test": {
+      "split": "test",
+      "total_instances": 0,
+      "per_class": {
+        "0": {
+          "name": "person",
+          "count": 0
+        },
+        "1": {
+          "name": "chair",
+          "count": 0
+        },
+        "2": {
+          "name": "table",
+          "count": 0
+        },
+        "3": {
+          "name": "bottle",
+          "count": 0
+        },
+        "4": {
+          "name": "backpack",
+          "count": 0
+        },
+        "5": {
+          "name": "car",
+          "count": 0
+        },
+        "6": {
+          "name": "bicycle",
+          "count": 0
+        }
+      },
+      "label_files": 0
+    }
+  },
+  "totals": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0,
+    "6": 0
+  },
+  "total_instances": 0,
+  "zero_instance_classes": [
+    {
+      "class_id": 0,
+      "name": "person"
+    },
+    {
+      "class_id": 1,
+      "name": "chair"
+    },
+    {
+      "class_id": 2,
+      "name": "table"
+    },
+    {
+      "class_id": 3,
+      "name": "bottle"
+    },
+    {
+      "class_id": 4,
+      "name": "backpack"
+    },
+    {
+      "class_id": 5,
+      "name": "car"
+    },
+    {
+      "class_id": 6,
+      "name": "bicycle"
+    }
+  ],
+  "imbalance_factor": null,
+  "warnings": [
+    "Class 0 (person) has ZERO instances across all splits",
+    "Class 1 (chair) has ZERO instances across all splits",
+    "Class 2 (table) has ZERO instances across all splits",
+    "Class 3 (bottle) has ZERO instances across all splits",
+    "Class 4 (backpack) has ZERO instances across all splits",
+    "Class 5 (car) has ZERO instances across all splits",
+    "Class 6 (bicycle) has ZERO instances across all splits"
+  ]
+}

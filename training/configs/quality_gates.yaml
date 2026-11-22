@@ -1,0 +1,78 @@
+# Beyond Sight — Quality Gate Thresholds
+# These thresholds are pre-defined BEFORE training.
+# They must NOT be adjusted based on observed results.
+
+smoke_test:
+  description: "2-epoch smoke test on 200 images"
+  gates:
+    - name: loss_decreases
+      description: "Training loss must decrease between epoch 1 and epoch 2"
+      metric: train_loss_delta
+      condition: negative
+      severity: critical
+    - name: no_nan_loss
+      description: "No NaN values in any loss component"
+      metric: nan_loss_count
+      condition: equals_zero
+      severity: critical
+    - name: checkpoint_exists
+      description: "best.pt and last.pt must exist after training"
+      metric: checkpoint_count
+      condition: gte
+      threshold: 2
+      severity: critical
+
+full_training:
+  description: "50-epoch full training on 4000 images"
+  gates:
+    - name: map50_minimum
+      description: "mAP@0.50 must exceed minimum threshold"
+      metric: map50
+      condition: gte
+      threshold: 0.40
+      severity: critical
+    - name: precision_minimum
+      description: "Mean precision must exceed minimum"
+      metric: precision_mean
+      condition: gte
+      threshold: 0.35
+      severity: critical
+    - name: recall_minimum
+      description: "Mean recall must exceed minimum"
+      metric: recall_mean
+      condition: gte
+      threshold: 0.30
+      severity: critical
+    - name: model_size
+      description: "Model size must be under Android deployment limit"
+      metric: model_size_mb
+      condition: lte
+      threshold: 25.0
+      severity: warning
+    - name: all_classes_detected
+      description: "All 7 classes must have at least one detection"
+      metric: classes_with_detections
+      condition: gte
+      threshold: 7
+      severity: warning
+
+tflite_export:
+  description: "TFLite export verification"
+  gates:
+    - name: tflite_loads
+      description: "Exported .tflite file loads in TF Lite interpreter"
+      metric: tflite_load_success
+      condition: equals_true
+      severity: critical
+    - name: output_shape_valid
+      description: "Output tensor contains 7 class scores"
+      metric: output_num_classes
+      condition: gte
+      threshold: 7
+      severity: critical
+    - name: parity_ratio
+      description: "PyTorch vs TFLite detection count parity"
+      metric: parity_ratio
+      condition: gte
+      threshold: 0.70
+      severity: warning

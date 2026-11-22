@@ -1,0 +1,111 @@
+name: Beyond Sight CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-training-validation:
+    name: Python Pipeline & Dataset Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r training/requirements.txt
+          pip install pytest pyyaml
+
+      - name: Verify Notebook JSON & AST syntax
+        run: |
+          python -c "
+          import json, ast, sys
+          from pathlib import Path
+          nb_path = Path('training/colab/beyond_sight_yolo_training.ipynb')
+          with open(nb_path, 'r', encoding='utf-8') as f:
+              nb = json.load(f)
+          code_cells = [c for c in nb['cells'] if c['cell_type'] == 'code']
+          errors = []
+          for idx, cell in enumerate(code_cells):
+              src = ''.join(cell['source'])
+              lines = [l for l in src.splitlines() if not l.strip().startswith('!') and not l.strip().startswith('%')]
+              try:
+                  ast.parse('\n'.join(lines))
+              except SyntaxError as e:
+                  errors.append(f'Cell {idx}: {e}')
+          if errors:
+              print(f'Notebook AST syntax errors: {errors}', file=sys.stderr)
+              sys.exit(1)
+          print(f'Successfully verified {len(code_cells)} notebook code cells with 0 syntax errors.')
+          "
+
+      - name: Run Pytest Dataset Integrity Tests
+        run: |
+          python -m pytest training/tests/test_dataset_integrity.py -v
+
+      - name: Run Manifest & YAML Validator
+        run: |
+          python training/scripts/validate_manifests.py
+
+      - name: Run Class Distribution Auditor
+        run: |
+          python training/scripts/audit_class_distribution.py
+
+      - name: Run 14-Point Training Readiness Suite
+        run: |
+          python training/scripts/verify_training_readiness.py
+
+      - name: Test Full-Training Driver (Dry Run)
+        run: |
+          python training/scripts/train_full.py \
+            --config training/configs/full_training.yaml \
+            --dry-run \
+            --skip-approval \
+            --force-cpu
+
+      - name: Test TFLite Verification Suite (Dry Run)
+        run: |
+          python training/scripts/verify_tflite.py \
+            --dry-run \
+            --model dummy.tflite
+
+      - name: Test TFLite Export Driver (Dry Run)
+        run: |
+          python training/scripts/export_tflite.py --dry-run
+
+  android-jvm-tests:
+    name: Android JVM Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Android Unit Tests
+        run: ./gradlew testDebugUnitTest --continue

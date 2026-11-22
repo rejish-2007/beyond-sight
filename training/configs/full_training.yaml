@@ -1,0 +1,60 @@
+# Beyond Sight — Full Training Configuration
+# Version: 1.0.0
+# WARNING: Do not start full training without completing the smoke test
+# and obtaining explicit human approval.
+
+# Model
+model: yolo11n.pt
+architecture: YOLO11n
+
+# Dataset
+dataset_yaml: /content/beyond_sight_dataset/dataset.yaml
+smoke_dataset_yaml: /content/beyond_sight_dataset/smoke_dataset.yaml
+
+# Training hyperparameters
+epochs: 50
+imgsz: 640
+batch: 8
+seed: 42
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+amp: true
+cos_lr: true
+patience: 10
+
+# Smoke test gate
+smoke_test_required: true
+smoke_test_epochs: 2
+smoke_test_images: 200
+
+# Hardware
+target_device: "NVIDIA Tesla T4"
+target_vram_gb: 15.0
+
+# Output
+project: /content/beyond_sight_runs
+run_name: beyond_sight_yolo11n_v1
+
+# Quality gates (minimum thresholds to pass)
+quality_gates:
+  smoke_test:
+    min_loss_decrease_pct: 5.0
+    max_nan_loss_epochs: 0
+  full_training:
+    min_map50: 0.40
+    min_precision: 0.35
+    min_recall: 0.30
+    max_model_size_mb: 25.0
+
+# Classes (canonical, do not modify)
+nc: 7
+names:
+  0: person
+  1: chair
+  2: table
+  3: bottle
+  4: backpack
+  5: car
+  6: bicycle

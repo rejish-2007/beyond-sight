@@ -1,3 +1,9 @@
+# Built application files
+*.apk
+*.aar
+*.aab
+
+# Android Gradle & Studio
 *.iml
 .gradle
 /local.properties
@@ -9,7 +15,45 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+**/build/
 /captures
 .externalNativeBuild
 .cxx
 local.properties
+
+# Secrets, Keystores & Environment
+*.jks
+*.keystore
+keystore.properties
+!keystore.properties.example
+.env
+*.env
+*.key
+*.pem
+
+# Python & Pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+
+# Large Model Checkpoints & Datasets (Colab runtime downloaded/generated)
+*.pt
+*.tflite
+training/beyond_sight_dataset/images/
+training/beyond_sight_dataset/labels/
+training/beyond_sight_dataset/_downloads/
+training/beyond_sight_runs/
+runs/
+
+# Temporary logs & caches
+*.log
+.gradle/
+.kotlin/

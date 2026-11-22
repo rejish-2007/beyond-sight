@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-11-22T14:31:09.552353",
+  "mode": "dry_run",
+  "model_path": "dummy.tflite",
+  "file_exists": false,
+  "labels_verification": {
+    "path": "C:\\Users\\Rejish\\AndroidStudioProjects\\MyApplication\\app\\src\\main\\assets\\labels.txt",
+    "exists": true,
+    "valid": true,
+    "classes": [
+      "person",
+      "chair",
+      "table",
+      "bottle",
+      "backpack",
+      "car",
+      "bicycle"
+    ],
+    "errors": []
+  },
+  "overall_status": "DRY_RUN \u2014 INPUTS VALIDATED"
+}
