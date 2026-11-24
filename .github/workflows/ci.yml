@@ -74,6 +74,7 @@ jobs:
         run: |
           python training/scripts/train_full.py \
             --config training/configs/full_training.yaml \
+            --project training/reports/dry_run \
             --dry-run \
             --skip-approval \
             --force-cpu

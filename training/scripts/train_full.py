@@ -267,8 +267,18 @@ def run_full_training(config: dict, device: str) -> bool:
     print(f"  FULL TRAINING ({config['epochs']} epochs, imgsz {config['imgsz']})")
     print(f"{'='*70}")
 
-    run_dir = Path(config["project"]) / config["run_name"]
-    run_dir.mkdir(parents=True, exist_ok=True)
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    target_project = Path(config["project"])
+    run_name = config.get("run_name", "beyond_sight_yolo11n_v1")
+    try:
+        run_dir = target_project / run_name
+        run_dir.mkdir(parents=True, exist_ok=True)
+    except (PermissionError, OSError) as e:
+        fallback_dir = repo_root / "training" / "beyond_sight_runs" / run_name
+        fallback_dir.mkdir(parents=True, exist_ok=True)
+        print(f"  [WARN] Cannot write to {target_project} ({e}); using fallback: {fallback_dir}")
+        run_dir = fallback_dir
+        config["project"] = str(fallback_dir.parent)
 
     # Save metadata before training
     metadata = collect_metadata(config, device)
@@ -367,6 +377,14 @@ Examples:
         "--status-file", default=None,
         help="Path to human_review_status.json (default: <project>/<run_name>/human_review_status.json)"
     )
+    parser.add_argument(
+        "--project", default=None,
+        help="Project directory for runs (overrides config['project'])"
+    )
+    parser.add_argument(
+        "--run-name", default=None,
+        help="Run name (overrides config['run_name'])"
+    )
     args = parser.parse_args()
 
     print("=" * 70)
@@ -384,6 +402,10 @@ Examples:
     # 1. Load and validate config
     print("\n[1/4] Validating configuration file...")
     config = load_config(args.config)
+    if args.project:
+        config["project"] = args.project
+    if args.run_name:
+        config["run_name"] = args.run_name
     print(f"  [OK] Config loaded: {config['epochs']} epochs, {config['nc']} classes, "
           f"model={config['model']}")
 
@@ -426,11 +448,22 @@ Examples:
         print("\n  --dry-run specified. Exiting without launching training.")
         print("  All validations passed. Ready for full training.")
 
-        # Save dry-run metadata
+        # Save dry-run metadata with safe directory creation
         metadata = collect_metadata(config, device or "cpu")
         metadata["mode"] = "dry_run"
-        run_dir = Path(config["project"]) / config["run_name"]
-        run_dir.mkdir(parents=True, exist_ok=True)
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        target_project = Path(config["project"])
+        run_name = config.get("run_name", "beyond_sight_yolo11n_v1")
+
+        try:
+            run_dir = target_project / run_name
+            run_dir.mkdir(parents=True, exist_ok=True)
+        except (PermissionError, OSError) as e:
+            fallback_dir = repo_root / "training" / "reports" / "runs" / run_name
+            fallback_dir.mkdir(parents=True, exist_ok=True)
+            print(f"  [WARN] Cannot write to {target_project} ({e}); using fallback: {fallback_dir}")
+            run_dir = fallback_dir
+
         metadata_path = run_dir / "training_metadata.json"
         with open(metadata_path, "w", encoding="utf-8") as f:
             json.dump(metadata, f, indent=2)

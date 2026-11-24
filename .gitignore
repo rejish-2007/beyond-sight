@@ -57,3 +57,5 @@ runs/
 *.log
 .gradle/
 .kotlin/
+training/reports/dry_run/
+training/reports/runs/
