@@ -147,7 +147,7 @@ class GeminiVisionAnalyzer(
                 val latency = System.currentTimeMillis() - startTime
                 val httpCode = extractHttpCode(e.message ?: "")
                 Log.e(TAG, "DIAGNOSTIC [ServerException]: timestamp=$startTime attempt=$attempt httpCode=$httpCode duration=${latency}ms msg=${sanitizeLog(e.message)}", e)
-                if (httpCode == 404 || e.message?.contains("not found", ignoreCase = true) == true) {
+                if (httpCode == 404 || httpCode == 503 || e.message?.contains("not found", ignoreCase = true) == true || e.message?.contains("UNAVAILABLE", ignoreCase = true) == true) {
                     keyManager.switchToNextModel()
                 }
                 lastError = e
@@ -155,7 +155,7 @@ class GeminiVisionAnalyzer(
                 val latency = System.currentTimeMillis() - startTime
                 val httpCode = extractHttpCode(e.message ?: "")
                 Log.e(TAG, "DIAGNOSTIC [${e::class.java.simpleName}]: timestamp=$startTime attempt=$attempt httpCode=$httpCode duration=${latency}ms msg=${sanitizeLog(e.message)}", e)
-                if (httpCode == 404 || e.message?.contains("not found", ignoreCase = true) == true) {
+                if (httpCode == 404 || httpCode == 503 || e.message?.contains("not found", ignoreCase = true) == true || e.message?.contains("UNAVAILABLE", ignoreCase = true) == true) {
                     keyManager.switchToNextModel()
                 }
                 lastError = e

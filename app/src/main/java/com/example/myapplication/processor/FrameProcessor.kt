@@ -11,11 +11,24 @@ import com.jiangdg.ausbc.callback.IPreviewDataCallBack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+
+/**
+ * Holds a single throttled camera frame for local vision analysis (bitmap reused without
+ * JPEG re-decoding) alongside the encoded JPEG payload for cloud Gemini requests.
+ * Ownership of [bitmap] transfers to the single consumer of [FrameProcessor.localFrames].
+ */
+data class ProcessedFrame(
+    val bitmap: Bitmap,
+    val jpegBytes: ByteArray,
+    val timestampMs: Long
+)
 
 class FrameProcessor(
     private var maxFps: Float = 2f,
@@ -33,6 +46,17 @@ class FrameProcessor(
 
     private val _latestFrame = MutableStateFlow<ByteArray?>(null)
     val latestFrame = _latestFrame.asStateFlow()
+
+    // Single-consumer conflated channel avoids redundant JPEG decode for local ML Kit/YOLO inference.
+    private val _localFrames = Channel<ProcessedFrame>(
+        capacity = Channel.CONFLATED,
+        onUndeliveredElement = { dropped ->
+            if (!dropped.bitmap.isRecycled) {
+                dropped.bitmap.recycle()
+            }
+        }
+    )
+    val localFrames = _localFrames.receiveAsFlow()
 
     // Metrics tracking
     private var frameCount = 0
@@ -72,17 +96,7 @@ class FrameProcessor(
     }
 
     fun onCameraXFrame(image: ImageProxy) {
-        val bitmap = try {
-            imageProxyToBitmap(image)
-        } catch (e: Exception) {
-            null
-        } finally {
-            image.close()
-        }
-        
-        if (bitmap == null) return
-
-        // Track raw camera FPS
+        // Track raw camera FPS before throttling or pixel conversion.
         frameCount++
         val currentTime = System.currentTimeMillis()
         if (currentTime - lastFpsTimestamp >= 1000) {
@@ -91,18 +105,40 @@ class FrameProcessor(
             lastFpsTimestamp = currentTime
         }
 
+        // Throttle BEFORE YUV conversion to avoid encoding/decoding ~28 discarded frames/sec.
         if (currentTime - lastProcessTime < intervalMs) {
             _droppedFrames.value++
-            bitmap.recycle()
+            image.close()
             return
         }
         lastProcessTime = currentTime
 
+        val bitmap = try {
+            imageProxyToBitmap(image)
+        } catch (e: Exception) {
+            null
+        } finally {
+            image.close()
+        }
+
+        if (bitmap == null) return
+
         scope.launch {
-            val resizedBitmap = resizeBitmap(bitmap)
-            val jpegData = bitmapToJpeg(resizedBitmap)
-            _latestFrame.value = jpegData
-            if (bitmap != resizedBitmap) bitmap.recycle()
+            publishProcessedBitmap(bitmap, currentTime)
+        }
+    }
+
+    private fun publishProcessedBitmap(bitmap: Bitmap, timestampMs: Long) {
+        val resizedBitmap = resizeBitmap(bitmap)
+        if (bitmap != resizedBitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+
+        val jpegData = bitmapToJpeg(resizedBitmap)
+        _latestFrame.value = jpegData
+
+        val sendResult = _localFrames.trySend(ProcessedFrame(resizedBitmap, jpegData, timestampMs))
+        if (sendResult.isFailure && !resizedBitmap.isRecycled) {
             resizedBitmap.recycle()
         }
     }
@@ -179,16 +215,7 @@ class FrameProcessor(
             IPreviewDataCallBack.DataFormat.RGBA -> rgbaToBitmap(data, width, height)
         } ?: return
 
-        val resizedBitmap = resizeBitmap(bitmap)
-        val jpegData = bitmapToJpeg(resizedBitmap)
-        
-        _latestFrame.value = jpegData
-        
-        // Clean up
-        if (bitmap != resizedBitmap) {
-            bitmap.recycle()
-        }
-        resizedBitmap.recycle()
+        publishProcessedBitmap(bitmap, System.currentTimeMillis())
     }
 
     private fun nv21ToBitmap(data: ByteArray, width: Int, height: Int): Bitmap? {
@@ -237,5 +264,6 @@ class FrameProcessor(
 
     fun destroy() {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        _localFrames.cancel()
     }
 }

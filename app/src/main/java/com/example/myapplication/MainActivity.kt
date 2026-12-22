@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
             BuildConfig.GEMINI_API_KEY,
             BuildConfig.GEMINI_API_KEY_1,
             BuildConfig.GEMINI_API_KEY_2
-        ).filter { it.isNotBlank() }
+        ).map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val keyManager = GeminiKeyManager(apiKeys)
         val requestGate = GeminiRequestGate(context = applicationContext)
         val visionAnalyzer = GeminiVisionAnalyzer(keyManager, requestGate)
@@ -1063,7 +1063,7 @@ fun StatusFooter(viewModel: MainViewModel) {
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
     ) {
         Text(
-            text = "BEYOND SIGHT â€¢ See â€¢ Hear â€¢ Translate â€¢ v1.2.0",
+            text = "BEYOND SIGHT • See • Hear • Translate • v1.2.0",
             modifier = Modifier.padding(8.dp).fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style = MaterialTheme.typography.labelSmall,

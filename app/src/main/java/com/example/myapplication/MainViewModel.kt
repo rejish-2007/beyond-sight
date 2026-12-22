@@ -196,7 +196,10 @@ class MainViewModel(
     private val speechRecognizerManager = SpeechRecognizerManager(
         context = applicationContext,
         onResult = { query -> askAboutEnvironment(query) },
-        onError = { msg -> _lastAlert.value = "Mic Error: $msg" }
+        onError = { msg ->
+            _isListening.value = false
+            _lastAlert.value = "Mic Error: $msg"
+        }
     )
     private val environmentEnquiryManager = EnvironmentEnquiryManager(
         _frameProcessor, visionAnalyzer, ttsManager, viewModelScope, selectedLanguage,
@@ -252,7 +255,8 @@ class MainViewModel(
 
     init {
         Log.d(TAG, "ViewModel Initialized")
-        Log.d("AI_GEMINI", "MODEL=gemini-2.5-flash-lite")
+        val initialModel = (visionAnalyzer as? com.example.myapplication.vision.GeminiVisionAnalyzer)?.keyManager?.getCurrentModelName() ?: "non-gemini"
+        Log.d("AI_GEMINI", "MODEL=$initialModel")
         startSessionController()
         startFrameObservation()
         observeProcessorMetrics()
@@ -304,11 +308,12 @@ class MainViewModel(
 
     private fun startFrameObservation() {
         frameObservationJob?.cancel()
-        frameObservationJob = _frameProcessor.latestFrame
-            .filterNotNull()
-            .onEach { frame ->
+        frameObservationJob = _frameProcessor.localFrames
+            .onEach { processed ->
                 stageAFramesCounter++
                 val localStart = System.currentTimeMillis()
+                val bitmap = processed.bitmap
+                val frame = processed.jpegBytes
 
                 var rawCount = 0
                 var confFilteredCount = 0
@@ -316,66 +321,64 @@ class MainViewModel(
                 var trackerTracksCount = 0
                 var uiReadsCount = 0
 
-                val bitmap = try {
-                    android.graphics.BitmapFactory.decodeByteArray(frame, 0, frame.size)
-                } catch (e: Exception) {
-                    null
-                }
+                val localRoadResult = try {
+                    if (!bitmap.isRecycled) {
+                        stageBInvocationsCounter++
+                        val activeSource = _cameraSystemManager.activeSource.value
+                        // Both Phone (CameraSelector.DEFAULT_BACK_CAMERA) and USB cameras are rear/forward-facing, not mirrored.
+                        val isFront = false
 
-                if (bitmap != null) {
-                    stageBInvocationsCounter++
-                    val activeSource = _cameraSystemManager.activeSource.value
-                    val isFront = activeSource == CameraSource.PHONE
-
-                    val detectionResult = withContext(Dispatchers.Default) {
-                        if (_useLocalYolo.value && yoloTfliteDetector.isModelAvailable) {
-                            try {
-                                yoloTfliteDetector.detectObjects(bitmap, isFrontCamera = isFront)
-                            } catch (e: Exception) {
-                                Log.w(TAG, "YOLO detector failed, falling back to ML Kit: ${e.message}")
+                        val detectionResult = withContext(Dispatchers.Default) {
+                            if (_useLocalYolo.value && yoloTfliteDetector.isModelAvailable) {
+                                try {
+                                    yoloTfliteDetector.detectObjects(bitmap, isFrontCamera = isFront)
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "YOLO detector failed, falling back to ML Kit: ${e.message}")
+                                    localObjectDetector.detectObjects(bitmap, rotationDegrees = 0, isFrontCamera = isFront)
+                                }
+                            } else {
                                 localObjectDetector.detectObjects(bitmap, rotationDegrees = 0, isFrontCamera = isFront)
                             }
-                        } else {
-                            localObjectDetector.detectObjects(bitmap, rotationDegrees = 0, isFrontCamera = isFront)
                         }
-                    }
 
-                    rawCount = detectionResult.rawDetectionsCount
-                    confFilteredCount = detectionResult.afterConfidenceFilterCount
-                    coordTransformCount = detectionResult.afterCoordinateTransformCount
+                        rawCount = detectionResult.rawDetectionsCount
+                        confFilteredCount = detectionResult.afterConfidenceFilterCount
+                        coordTransformCount = detectionResult.afterCoordinateTransformCount
 
-                    val activeTracks = objectTracker.update(detectionResult.objects)
-                    trackerTracksCount = activeTracks.size
-                    uiReadsCount = objectTracker.trackedObjects.value.size
-                    // BUG-007 FIX: Reuse already-decoded bitmap instead of re-decoding from byte array
-                    // in analyzeByteArray(). Bitmap lifecycle is safe here (synchronous path analysis
-                    // completes before bitmap.recycle() on the next line).
-                    if (_useComprehensivePathAnalysis.value) {
-                        val comprehensiveResult = pathAnalysisManager.analyze(
-                            bitmap = bitmap,
-                            detectedObjects = objectTracker.trackedObjects.value,
-                            roadIntelligence = _roadIntelligenceResult.value,
-                            geminiResult = _analysisResult.value,
-                            frameTimestampMs = System.currentTimeMillis()
-                        )
-                        _pathAnalysisResult.value = comprehensiveResult
-                        comprehensiveResult.spokenAdvice?.let { advice ->
-                            val isCritical = comprehensiveResult.verticalTransitions.any { it.requiresImmediateCaution } ||
-                                comprehensiveResult.candidateDirections.firstOrNull()?.direction == DirectionChoice.STOP_AND_VERIFY
-                            if (_isContinuousNarrationEnabled.value || isCritical) {
-                                val priority = if (isCritical) TtsManager.Priority.CRITICAL else TtsManager.Priority.LOW
-                                ttsManager.speak(advice, priority)
+                        val activeTracks = objectTracker.update(detectionResult.objects)
+                        trackerTracksCount = activeTracks.size
+                        uiReadsCount = objectTracker.trackedObjects.value.size
+                        // Reuse already-decoded bitmap directly (no JPEG round-trip for ML Kit/YOLO/path/road analysis).
+                        if (_useComprehensivePathAnalysis.value) {
+                            val comprehensiveResult = pathAnalysisManager.analyze(
+                                bitmap = bitmap,
+                                detectedObjects = objectTracker.trackedObjects.value,
+                                roadIntelligence = _roadIntelligenceResult.value,
+                                geminiResult = _analysisResult.value,
+                                frameTimestampMs = processed.timestampMs
+                            )
+                            _pathAnalysisResult.value = comprehensiveResult
+                            comprehensiveResult.spokenAdvice?.let { advice ->
+                                val isCritical = comprehensiveResult.verticalTransitions.any { it.requiresImmediateCaution } ||
+                                    comprehensiveResult.candidateDirections.firstOrNull()?.direction == DirectionChoice.STOP_AND_VERIFY
+                                if (_isContinuousNarrationEnabled.value || isCritical) {
+                                    val priority = if (isCritical) TtsManager.Priority.CRITICAL else TtsManager.Priority.LOW
+                                    ttsManager.speak(advice, priority)
+                                }
                             }
                         }
+                        roadTrajectoryAnalyzer.analyzeBitmap(bitmap)
+                    } else {
+                        objectTracker.purgeStale()
+                        uiReadsCount = objectTracker.trackedObjects.value.size
+                        RoadIntelligenceResult(RoadState.UNKNOWN, IntersectionType.NONE, PathSafety.UNKNOWN, 0f)
                     }
-                    bitmap.recycle()
-                } else {
-                    objectTracker.purgeStale()
-                    uiReadsCount = objectTracker.trackedObjects.value.size
+                } finally {
+                    if (!bitmap.isRecycled) {
+                        bitmap.recycle()
+                    }
                 }
 
-                // Always compute local road trajectory analysis on camera frames
-                val localRoadResult = roadTrajectoryAnalyzer.analyze(frame)
                 val localDuration = System.currentTimeMillis() - localStart
                 val fusedSafety = pathSafetyAnalyzer.analyze(localRoadResult, _analysisResult.value, frameAgeMs = localDuration)
 
@@ -436,7 +439,7 @@ class MainViewModel(
                     if (requestGate.tryAcquire()) {
                         lastAnalyzedFrame = frame
                         lastAnalyzedTimestamp = now
-                        analyzeFrame(frame)
+                        analyzeFrame(frame, localRoadResult)
                     } else {
                         framesSkippedCount++
                     }
@@ -592,20 +595,20 @@ class MainViewModel(
                 }
                 if (backoffMs > 0) {
                     val seconds = (backoffMs / 1000) + 1
-                    _error.value = "AI PAUSED â€” RESUMING IN ${seconds}S"
+                    _error.value = "AI PAUSED — RESUMING IN ${seconds}S"
                     _aiState.value = AiState.RATE_LIMITED
                     if (_analysisResult.value == null) {
                         _roadIntelligenceResult.value = null
                     }
                 } else {
                     if (isRequestInProgress.get()) {
-                        _error.value = "AI VISION â€¢ ANALYZING"
+                        _error.value = "AI VISION • ANALYZING"
                         _aiState.value = AiState.ANALYZING
                     } else if (_isContinuousNarrationEnabled.value) {
-                        _error.value = "AI VISION â€¢ ACTIVE"
+                        _error.value = "AI VISION • ACTIVE"
                         _aiState.value = AiState.IDLE
                     } else {
-                        _error.value = "AI VISION â€¢ READY"
+                        _error.value = "AI VISION • READY"
                         _aiState.value = AiState.IDLE
                     }
                 }
@@ -648,7 +651,7 @@ class MainViewModel(
         }
     }
 
-    private fun analyzeFrame(frame: ByteArray) {
+    private fun analyzeFrame(frame: ByteArray, precomputedRoadResult: RoadIntelligenceResult? = null) {
         if (_sessionState.value != SessionState.AI_ACTIVE) {
             Log.d("AI_REQUEST", "REJECTED_PAUSED")
             return
@@ -665,7 +668,7 @@ class MainViewModel(
                 val startTime = System.currentTimeMillis()
                 Log.d("[AI_REQUEST]", "STARTED timestamp=$startTime")
                 val localStart = System.currentTimeMillis()
-                val localRoadResult = withContext(Dispatchers.Default) {
+                val localRoadResult = precomputedRoadResult ?: withContext(Dispatchers.Default) {
                     roadTrajectoryAnalyzer.analyze(frame)
                 }
                 val localDuration = System.currentTimeMillis() - localStart

@@ -32,7 +32,8 @@ class RoadTrajectoryAnalyzer {
         return result
     }
 
-    private fun analyzeBitmap(bitmap: Bitmap): RoadIntelligenceResult {
+    @Synchronized
+    fun analyzeBitmap(bitmap: Bitmap): RoadIntelligenceResult {
         val width = bitmap.width
         val height = bitmap.height
         val startY = (height * 0.6).toInt()
