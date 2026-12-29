@@ -306,6 +306,17 @@ class MainViewModel(
         return avgDiff > 12.0
     }
 
+    private data class LocalPipelineOutcome(
+        val invokedDetector: Boolean,
+        val rawCount: Int,
+        val confFilteredCount: Int,
+        val coordTransformCount: Int,
+        val trackerTracksCount: Int,
+        val uiReadsCount: Int,
+        val roadResult: RoadIntelligenceResult,
+        val comprehensiveResult: PathAnalysisResult?
+    )
+
     private fun startFrameObservation() {
         frameObservationJob?.cancel()
         frameObservationJob = _frameProcessor.localFrames
@@ -314,22 +325,19 @@ class MainViewModel(
                 val localStart = System.currentTimeMillis()
                 val bitmap = processed.bitmap
                 val frame = processed.jpegBytes
+                val useLocalYoloFlag = _useLocalYolo.value
+                val useComprehensive = _useComprehensivePathAnalysis.value
+                val currentRoadResult = _roadIntelligenceResult.value
+                val currentGeminiResult = _analysisResult.value
 
-                var rawCount = 0
-                var confFilteredCount = 0
-                var coordTransformCount = 0
-                var trackerTracksCount = 0
-                var uiReadsCount = 0
-
-                val localRoadResult = try {
-                    if (!bitmap.isRecycled) {
-                        stageBInvocationsCounter++
-                        val activeSource = _cameraSystemManager.activeSource.value
-                        // Both Phone (CameraSelector.DEFAULT_BACK_CAMERA) and USB cameras are rear/forward-facing, not mirrored.
-                        val isFront = false
-
-                        val detectionResult = withContext(Dispatchers.Default) {
-                            if (_useLocalYolo.value && yoloTfliteDetector.isModelAvailable) {
+                // Run all CPU/pixel work (detection, tracking, path & road analysis) on Dispatchers.Default,
+                // keeping UI/Main thread free for Compose rendering.
+                val outcome = withContext(Dispatchers.Default) {
+                    try {
+                        if (!bitmap.isRecycled) {
+                            // Both Phone (CameraSelector.DEFAULT_BACK_CAMERA) and USB cameras are rear/forward-facing, not mirrored.
+                            val isFront = false
+                            val detectionResult = if (useLocalYoloFlag && yoloTfliteDetector.isModelAvailable) {
                                 try {
                                     yoloTfliteDetector.detectObjects(bitmap, isFrontCamera = isFront)
                                 } catch (e: Exception) {
@@ -339,43 +347,71 @@ class MainViewModel(
                             } else {
                                 localObjectDetector.detectObjects(bitmap, rotationDegrees = 0, isFrontCamera = isFront)
                             }
-                        }
 
-                        rawCount = detectionResult.rawDetectionsCount
-                        confFilteredCount = detectionResult.afterConfidenceFilterCount
-                        coordTransformCount = detectionResult.afterCoordinateTransformCount
-
-                        val activeTracks = objectTracker.update(detectionResult.objects)
-                        trackerTracksCount = activeTracks.size
-                        uiReadsCount = objectTracker.trackedObjects.value.size
-                        // Reuse already-decoded bitmap directly (no JPEG round-trip for ML Kit/YOLO/path/road analysis).
-                        if (_useComprehensivePathAnalysis.value) {
-                            val comprehensiveResult = pathAnalysisManager.analyze(
-                                bitmap = bitmap,
-                                detectedObjects = objectTracker.trackedObjects.value,
-                                roadIntelligence = _roadIntelligenceResult.value,
-                                geminiResult = _analysisResult.value,
-                                frameTimestampMs = processed.timestampMs
-                            )
-                            _pathAnalysisResult.value = comprehensiveResult
-                            comprehensiveResult.spokenAdvice?.let { advice ->
-                                val isCritical = comprehensiveResult.verticalTransitions.any { it.requiresImmediateCaution } ||
-                                    comprehensiveResult.candidateDirections.firstOrNull()?.direction == DirectionChoice.STOP_AND_VERIFY
-                                if (_isContinuousNarrationEnabled.value || isCritical) {
-                                    val priority = if (isCritical) TtsManager.Priority.CRITICAL else TtsManager.Priority.LOW
-                                    ttsManager.speak(advice, priority)
-                                }
+                            val activeTracks = objectTracker.update(detectionResult.objects)
+                            val uiReads = objectTracker.trackedObjects.value.size
+                            val comprehensive = if (useComprehensive) {
+                                pathAnalysisManager.analyze(
+                                    bitmap = bitmap,
+                                    detectedObjects = activeTracks,
+                                    roadIntelligence = currentRoadResult,
+                                    geminiResult = currentGeminiResult,
+                                    frameTimestampMs = processed.timestampMs
+                                )
+                            } else {
+                                null
                             }
+                            val road = roadTrajectoryAnalyzer.analyzeBitmap(bitmap)
+
+                            LocalPipelineOutcome(
+                                invokedDetector = true,
+                                rawCount = detectionResult.rawDetectionsCount,
+                                confFilteredCount = detectionResult.afterConfidenceFilterCount,
+                                coordTransformCount = detectionResult.afterCoordinateTransformCount,
+                                trackerTracksCount = activeTracks.size,
+                                uiReadsCount = uiReads,
+                                roadResult = road,
+                                comprehensiveResult = comprehensive
+                            )
+                        } else {
+                            objectTracker.purgeStale()
+                            LocalPipelineOutcome(
+                                invokedDetector = false,
+                                rawCount = 0,
+                                confFilteredCount = 0,
+                                coordTransformCount = 0,
+                                trackerTracksCount = 0,
+                                uiReadsCount = objectTracker.trackedObjects.value.size,
+                                roadResult = RoadIntelligenceResult(RoadState.UNKNOWN, IntersectionType.NONE, PathSafety.UNKNOWN, 0f),
+                                comprehensiveResult = null
+                            )
                         }
-                        roadTrajectoryAnalyzer.analyzeBitmap(bitmap)
-                    } else {
-                        objectTracker.purgeStale()
-                        uiReadsCount = objectTracker.trackedObjects.value.size
-                        RoadIntelligenceResult(RoadState.UNKNOWN, IntersectionType.NONE, PathSafety.UNKNOWN, 0f)
+                    } finally {
+                        if (!bitmap.isRecycled) {
+                            bitmap.recycle()
+                        }
                     }
-                } finally {
-                    if (!bitmap.isRecycled) {
-                        bitmap.recycle()
+                }
+
+                if (outcome.invokedDetector) {
+                    stageBInvocationsCounter++
+                }
+                val rawCount = outcome.rawCount
+                val confFilteredCount = outcome.confFilteredCount
+                val coordTransformCount = outcome.coordTransformCount
+                val trackerTracksCount = outcome.trackerTracksCount
+                val uiReadsCount = outcome.uiReadsCount
+                val localRoadResult = outcome.roadResult
+
+                outcome.comprehensiveResult?.let { comprehensiveResult ->
+                    _pathAnalysisResult.value = comprehensiveResult
+                    comprehensiveResult.spokenAdvice?.let { advice ->
+                        val isCritical = comprehensiveResult.verticalTransitions.any { it.requiresImmediateCaution } ||
+                            comprehensiveResult.candidateDirections.firstOrNull()?.direction == DirectionChoice.STOP_AND_VERIFY
+                        if (_isContinuousNarrationEnabled.value || isCritical) {
+                            val priority = if (isCritical) TtsManager.Priority.CRITICAL else TtsManager.Priority.LOW
+                            ttsManager.speak(advice, priority)
+                        }
                     }
                 }
 
