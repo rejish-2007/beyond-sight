@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 class EnvironmentEnquiryManager(
-    private val frameProcessor: FrameProcessor,
+    @Volatile private var frameProcessor: FrameProcessor,
     private val visionAnalyzer: VisionAnalyzer,
     private val ttsManager: TtsManager,
     private val scope: CoroutineScope,
@@ -20,6 +20,9 @@ class EnvironmentEnquiryManager(
     private val requestGate: com.example.myapplication.vision.GeminiRequestGate,
     private val onAiSuccess: (VisionAnalysisResult?) -> Unit
 ) {
+    fun updateFrameProcessor(newProcessor: FrameProcessor) {
+        frameProcessor = newProcessor
+    }
     fun askAboutEnvironment(query: String) {
         if (requestGate.isInBackoff() || !requestGate.tryAcquire()) {
             ttsManager.speak("AI is currently paused due to quota limits. Please wait.", TtsManager.Priority.MEDIUM)

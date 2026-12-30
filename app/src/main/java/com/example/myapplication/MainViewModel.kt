@@ -73,7 +73,8 @@ class MainViewModel(
     private var _frameProcessor: FrameProcessor,
     private val visionAnalyzer: VisionAnalyzer,
     private val settingsManager: SettingsManager,
-    context: Context
+    context: Context,
+    private val requestGate: GeminiRequestGate = GeminiRequestGate(context = context.applicationContext)
 ) : ViewModel() {
 
     private val applicationContext = context.applicationContext
@@ -81,6 +82,8 @@ class MainViewModel(
 
     val cameraSystemManager get() = _cameraSystemManager
     private var frameObservationJob: Job? = null
+    private var cameraFpsJob: Job? = null
+    private var droppedFramesJob: Job? = null
 
     private val _cameraState = MutableStateFlow(CameraState.INITIALIZING)
     val cameraState = _cameraState.asStateFlow()
@@ -191,8 +194,6 @@ class MainViewModel(
     private var aiFrameCount = 0
     private var lastAiFpsTimestamp = 0L
 
-    private val requestGate = GeminiRequestGate(context = applicationContext)
-
     private val speechRecognizerManager = SpeechRecognizerManager(
         context = applicationContext,
         onResult = { query -> askAboutEnvironment(query) },
@@ -274,13 +275,16 @@ class MainViewModel(
     }
 
     fun updateHardwareReferences(newManager: CameraSystemManager, newProcessor: FrameProcessor) {
-        if (_frameProcessor === newProcessor) return
+        if (_frameProcessor === newProcessor && _cameraSystemManager === newManager) return
 
         Log.d(TAG, "Refreshing hardware references after recreation")
         _cameraSystemManager = newManager
         _frameProcessor = newProcessor
+        _frameProcessor.setMaxFps(aiFps.value)
+        environmentEnquiryManager.updateFrameProcessor(newProcessor)
 
         startFrameObservation()
+        observeProcessorMetrics()
     }
 
     private var lastAnalyzedFrame: ByteArray? = null
@@ -586,7 +590,8 @@ class MainViewModel(
     }
 
     private fun observeProcessorMetrics() {
-        _frameProcessor.cameraFps.onEach { fps ->
+        cameraFpsJob?.cancel()
+        cameraFpsJob = _frameProcessor.cameraFps.onEach { fps ->
             _debugMetrics.update { it.copy(cameraFps = fps) }
             if (fps > 0) {
                 _cameraState.value = CameraState.READY
@@ -595,7 +600,8 @@ class MainViewModel(
             }
         }.launchIn(viewModelScope)
 
-        _frameProcessor.droppedFrames.onEach { dropped ->
+        droppedFramesJob?.cancel()
+        droppedFramesJob = _frameProcessor.droppedFrames.onEach { dropped ->
             _debugMetrics.update { it.copy(droppedFrames = dropped) }
         }.launchIn(viewModelScope)
     }
@@ -670,8 +676,12 @@ class MainViewModel(
 
         _networkState.value = networkState
 
-        val bm = applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as android.bluetooth.BluetoothManager
-        val bluetoothStatus = if (bm.adapter?.isEnabled == true) "Enabled" else "Disabled"
+        val bluetoothStatus = try {
+            val bm = applicationContext.getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager
+            if (bm?.adapter?.isEnabled == true) "Enabled" else "Disabled"
+        } catch (e: Exception) {
+            "Unknown"
+        }
 
         val isBt = audioDeviceManager.isBluetoothAudioConnected.value
         val audioOut = audioDeviceManager.audioOutputDevice.value
@@ -944,11 +954,12 @@ class MainViewModel(
         private val frameProcessor: FrameProcessor,
         private val visionAnalyzer: VisionAnalyzer,
         private val settingsManager: SettingsManager,
-        private val context: Context
+        private val context: Context,
+        private val requestGate: GeminiRequestGate = GeminiRequestGate(context = context.applicationContext)
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(cameraSystemManager, frameProcessor, visionAnalyzer, settingsManager, context) as T
+            return MainViewModel(cameraSystemManager, frameProcessor, visionAnalyzer, settingsManager, context, requestGate) as T
         }
     }
 }

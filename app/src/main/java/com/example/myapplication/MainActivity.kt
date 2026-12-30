@@ -119,12 +119,16 @@ object DashboardRoute : NavKey
 
 class MainActivity : ComponentActivity() {
     private lateinit var viewModel: MainViewModel
+    private lateinit var activityCameraManager: CameraSystemManager
+    private lateinit var activityFrameProcessor: FrameProcessor
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val usbCameraManager = UsbCameraManager(this)
         val frameProcessor = FrameProcessor()
         val cameraSystemManager = CameraSystemManager(this, usbCameraManager, frameProcessor)
+        activityFrameProcessor = frameProcessor
+        activityCameraManager = cameraSystemManager
         val settingsManager = SettingsManager(this)
         
         val apiKeys = listOf(
@@ -140,7 +144,8 @@ class MainActivity : ComponentActivity() {
             frameProcessor, 
             visionAnalyzer,
             settingsManager,
-            applicationContext
+            applicationContext,
+            requestGate
         ))[MainViewModel::class.java]
         
         viewModel.updateHardwareReferences(cameraSystemManager, frameProcessor)
@@ -156,7 +161,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        viewModel.cameraSystemManager.destroy()
+        if (::activityCameraManager.isInitialized) {
+            activityCameraManager.destroy()
+        }
+        if (::activityFrameProcessor.isInitialized) {
+            activityFrameProcessor.destroy()
+        }
     }
 }
 
@@ -218,13 +228,25 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             )
         },
-        floatingActionButton = {
+        bottomBar = {
             val isDebugEnabled by viewModel.isDebugModeEnabled.collectAsState()
             if (permissionsState.allPermissionsGranted && !isDebugEnabled) {
-                ControlPanel(viewModel)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        ControlPanel(viewModel)
+                        StatusFooter(viewModel)
+                    }
+                }
             }
-        },
-        floatingActionButtonPosition = FabPosition.Center
+        }
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             if (permissionsState.allPermissionsGranted) {
@@ -307,8 +329,7 @@ fun DashboardContent(viewModel: MainViewModel) {
         StatusHeader(viewModel)
         RoadIntelligenceCard(viewModel)
         AlertDisplay(viewModel)
-        Spacer(modifier = Modifier.height(120.dp))
-        StatusFooter(viewModel)
+        Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
@@ -706,7 +727,7 @@ fun ControlPanel(viewModel: MainViewModel) {
 
     Row(
         modifier = Modifier
-            .padding(bottom = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
